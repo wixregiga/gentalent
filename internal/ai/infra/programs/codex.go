@@ -31,6 +31,14 @@ func (Codex) Identify(ctx context.Context, task port.Task) (domain.WhoAnswer, er
 	return decodeWhoAnswer(output)
 }
 
+func (Codex) JudgeSame(ctx context.Context, task port.Task) (domain.SameAnswer, error) {
+	output, err := runCodex(ctx, task, sameCheck)
+	if err != nil {
+		return domain.SameAnswer{}, err
+	}
+	return decodeSameAnswer(output)
+}
+
 func runCodex(ctx context.Context, task port.Task, j job) (string, error) {
 	if err := emptyRawFolder(task.Raw); err != nil {
 		return "", err

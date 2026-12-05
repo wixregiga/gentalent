@@ -10,6 +10,7 @@ type Reply struct {
 	Key        string
 	Text       string
 	Attachment string
+	Tag        string
 	Announces  domain.NominationNumber
 }
 

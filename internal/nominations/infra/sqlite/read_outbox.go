@@ -8,7 +8,7 @@ import (
 )
 
 func (r Reader) Unrelayed(ctx context.Context) ([]port.Reply, error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT key, text, attachment, announces FROM outbox WHERE relayed = 0 ORDER BY seq")
+	rows, err := r.db.QueryContext(ctx, "SELECT key, text, attachment, tag, announces FROM outbox WHERE relayed = 0 ORDER BY seq")
 	if err != nil {
 		return nil, fmt.Errorf("read unrelayed replies: %w", err)
 	}
@@ -16,7 +16,7 @@ func (r Reader) Unrelayed(ctx context.Context) ([]port.Reply, error) {
 	var replies []port.Reply
 	for rows.Next() {
 		var reply port.Reply
-		if err := rows.Scan(&reply.Key, &reply.Text, &reply.Attachment, &reply.Announces); err != nil {
+		if err := rows.Scan(&reply.Key, &reply.Text, &reply.Attachment, &reply.Tag, &reply.Announces); err != nil {
 			return nil, fmt.Errorf("read unrelayed replies: %w", err)
 		}
 		replies = append(replies, reply)

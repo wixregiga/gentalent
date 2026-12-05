@@ -19,6 +19,15 @@ const (
 	WhoFailed    WhoSearchStatus = "failed"
 )
 
+type WhoReactionStatus string
+
+const (
+	WhoReactionNone      WhoReactionStatus = ""
+	WhoReactionWaiting   WhoReactionStatus = "waiting"
+	WhoReactionNominated WhoReactionStatus = "nominated"
+	WhoReactionRefused   WhoReactionStatus = "refused"
+)
+
 const WhoSearchDay = 24 * time.Hour
 
 type PublicFigure struct {
@@ -31,13 +40,29 @@ type PublicFigure struct {
 	Person   PersonID
 }
 
+type ReactionSignal struct {
+	Vote  Vote
+	Emoji string
+}
+
+type WhoNominationOutcome struct {
+	Search     WhoSearchNumber
+	By         MemberID
+	Nomination NominationNumber
+	Refusal    *Refusal
+}
+
 type WhoSearch struct {
-	Number      WhoSearchNumber
-	By          MemberID
-	Description string
-	StartedAt   time.Time
-	Status      WhoSearchStatus
-	Figure      PublicFigure
+	Number         WhoSearchNumber
+	By             MemberID
+	Description    string
+	StartedAt      time.Time
+	Status         WhoSearchStatus
+	Figure         PublicFigure
+	LikedAt        time.Time
+	LikedEmoji     string
+	ReactionStatus WhoReactionStatus
+	Nomination     NominationNumber
 }
 
 func (g *Group) WhoSearches() []WhoSearch {
@@ -64,8 +89,7 @@ func (g *Group) SearchWho(by MemberID, description string, at time.Time) (WhoSea
 	}
 	search := WhoSearch{Number: next.nextWhoNumber(), By: by, Description: description, StartedAt: at, Status: WhoRequested}
 	next.whoSearches = append(next.whoSearches, search)
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return WhoSearch{}, err
 	}
 	*g = *next
@@ -81,8 +105,7 @@ func (g *Group) ClaimWhoSearches() ([]WhoSearch, error) {
 			claimed = append(claimed, *search)
 		}
 	}
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -104,8 +127,7 @@ func (g *Group) ReceivePublicFigure(number WhoSearchNumber, figure PublicFigure)
 	search := &next.whoSearches[i]
 	search.Status = WhoFound
 	search.Figure = figure
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return WhoSearch{}, err
 	}
 	*g = *next
@@ -119,8 +141,7 @@ func (g *Group) FindNoOne(number WhoSearchNumber) (WhoSearch, error) {
 	}
 	search := &next.whoSearches[i]
 	search.Status = WhoNoMatch
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return WhoSearch{}, err
 	}
 	*g = *next
@@ -134,8 +155,7 @@ func (g *Group) FailWhoSearch(number WhoSearchNumber) (WhoSearch, error) {
 	}
 	search := &next.whoSearches[i]
 	search.Status = WhoFailed
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return WhoSearch{}, err
 	}
 	*g = *next
@@ -151,12 +171,118 @@ func (g *Group) AbandonInterruptedWhoSearches() ([]WhoSearch, error) {
 			abandoned = append(abandoned, *search)
 		}
 	}
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
 	return abandoned, nil
+}
+
+func (g *Group) CountWhoReactions(number WhoSearchNumber, reactions map[MemberID]ReactionSignal, at time.Time) error {
+	next := g.clone()
+	i, ok := next.whoIndex(number)
+	if !ok {
+		return nil
+	}
+	search := &next.whoSearches[i]
+	if search.Status != WhoFound || search.Figure.Person != "" || search.ReactionStatus == WhoReactionNominated {
+		return nil
+	}
+	signal := reactions[search.By]
+	if signal.Vote == Yes && signal.Emoji != "" {
+		switch search.ReactionStatus {
+		case WhoReactionNone:
+			search.ReactionStatus = WhoReactionWaiting
+			search.LikedAt = at
+			search.LikedEmoji = signal.Emoji
+		case WhoReactionWaiting:
+			if search.LikedEmoji != signal.Emoji {
+				search.LikedAt = at
+				search.LikedEmoji = signal.Emoji
+			}
+		}
+	} else {
+		search.ReactionStatus = WhoReactionNone
+		search.LikedAt = time.Time{}
+		search.LikedEmoji = ""
+	}
+	if err := next.AssertWhoLikeNominatesOnlyForTheSearcher(*search, reactions); err != nil {
+		return err
+	}
+	if err := next.ensureInvariants(); err != nil {
+		return err
+	}
+	*g = *next
+	return nil
+}
+
+func (g *Group) NominateLikedWhoSearches(at time.Time) ([]WhoNominationOutcome, error) {
+	next := g.clone()
+	var outcomes []WhoNominationOutcome
+	for i := range next.whoSearches {
+		search := next.whoSearches[i]
+		if search.Status != WhoFound || search.ReactionStatus != WhoReactionWaiting {
+			continue
+		}
+		if next.settings.WhoNominateWindow == 0 || at.Sub(search.StartedAt) > next.settings.WhoNominateWindow {
+			next.whoSearches[i].ReactionStatus = WhoReactionNone
+			next.whoSearches[i].LikedAt = time.Time{}
+			next.whoSearches[i].LikedEmoji = ""
+			continue
+		}
+		if next.AssertWhoLikeNominatesAfterTheDelay(search, at) != nil {
+			continue
+		}
+		nominated, err := next.Nominate(search.By, []Candidate{{
+			Spelling:   search.Figure.Spelling,
+			Name:       search.Figure.Name,
+			Pitch:      search.Figure.Blurb,
+			WithPhotos: true,
+		}}, at)
+		if err == nil {
+			next.whoSearches[i].ReactionStatus = WhoReactionNominated
+			next.whoSearches[i].Nomination = nominated[0].Number
+			next.whoSearches[i].LikedAt = time.Time{}
+			next.whoSearches[i].LikedEmoji = ""
+			outcomes = append(outcomes, WhoNominationOutcome{Search: search.Number, By: search.By, Nomination: nominated[0].Number})
+			continue
+		}
+		var refused Refusal
+		if errors.As(err, &refused) {
+			next.whoSearches[i].ReactionStatus = WhoReactionRefused
+			next.whoSearches[i].LikedAt = time.Time{}
+			next.whoSearches[i].LikedEmoji = ""
+			outcomes = append(outcomes, WhoNominationOutcome{Search: search.Number, By: search.By, Refusal: &refused})
+			continue
+		}
+		return nil, err
+	}
+	if err := next.ensureInvariants(); err != nil {
+		return nil, err
+	}
+	*g = *next
+	return outcomes, nil
+}
+
+func (g *Group) EnsureWhoNominateDelayNotNegative() error {
+	if g.settings.WhoNominateDelay < 0 {
+		return WhoNominateDelayBelowZero{Value: g.settings.WhoNominateDelay}
+	}
+	return nil
+}
+
+func (g *Group) AssertWhoLikeNominatesOnlyForTheSearcher(search WhoSearch, reactions map[MemberID]ReactionSignal) error {
+	if search.ReactionStatus == WhoReactionWaiting && reactions[search.By].Vote != Yes {
+		return Refusal{Rule: WhoLikeNominatesOnlyForTheSearcher}
+	}
+	return nil
+}
+
+func (g *Group) AssertWhoLikeNominatesAfterTheDelay(search WhoSearch, at time.Time) error {
+	if search.LikedAt.IsZero() || at.Sub(search.LikedAt) < g.settings.WhoNominateDelay {
+		return Refusal{Rule: WhoLikeNominatesAfterTheDelay}
+	}
+	return nil
 }
 
 func (g *Group) AssertWhoSearchesWithinDailyLimit(by MemberID, at time.Time) error {

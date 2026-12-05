@@ -28,6 +28,7 @@ type job struct {
 var (
 	photoSearch = job{schemaFile: "manifest.schema.json", schema: manifestSchema, timeout: 180 * time.Second}
 	whoSearch   = job{schemaFile: "who.schema.json", schema: whoSchema, timeout: 90 * time.Second}
+	sameCheck   = job{schemaFile: "same.schema.json", schema: sameSchema, timeout: 60 * time.Second}
 )
 
 var strippedEnvironment = []string{

@@ -20,7 +20,10 @@ func loadNameFixes(ctx context.Context, tx *sql.Tx) ([]domain.NameFix, error) {
 	var fixes []domain.NameFix
 	index := map[domain.NameFixNumber]int{}
 	for rows.Next() {
-		fix := domain.NameFix{Answers: map[domain.MemberID]domain.Vote{}}
+		fix := domain.NameFix{
+			Answers:   map[domain.MemberID]domain.Vote{},
+			Reactions: map[domain.MemberID]domain.Vote{},
+		}
 		var proposedAt, endedAt string
 		if err := rows.Scan(&fix.Number, &fix.Nomination, &fix.Person, &fix.From, &fix.To, &fix.Spelling, &fix.Proposer,
 			&fix.WithPhotos, &proposedAt, &fix.Status, &endedAt); err != nil {
@@ -38,21 +41,35 @@ func loadNameFixes(ctx context.Context, tx *sql.Tx) ([]domain.NameFix, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("load name fixes: %w", err)
 	}
-	answers, err := tx.QueryContext(ctx, "SELECT number, member, answer FROM name_fix_answers")
-	if err != nil {
-		return nil, fmt.Errorf("load name fix answers: %w", err)
+	if err := loadFixVotes(ctx, tx, "name_fix_answers", func(number domain.NameFixNumber, member domain.MemberID, answer domain.Vote) {
+		fixes[index[number]].Answers[member] = answer
+	}); err != nil {
+		return nil, err
 	}
-	defer answers.Close()
-	for answers.Next() {
+	if err := loadFixVotes(ctx, tx, "name_fix_reactions", func(number domain.NameFixNumber, member domain.MemberID, answer domain.Vote) {
+		fixes[index[number]].Reactions[member] = answer
+	}); err != nil {
+		return nil, err
+	}
+	return fixes, nil
+}
+
+func loadFixVotes(ctx context.Context, tx *sql.Tx, table string, put func(domain.NameFixNumber, domain.MemberID, domain.Vote)) error {
+	rows, err := tx.QueryContext(ctx, "SELECT number, member, answer FROM "+table)
+	if err != nil {
+		return fmt.Errorf("load %s: %w", table, err)
+	}
+	defer rows.Close()
+	for rows.Next() {
 		var number domain.NameFixNumber
 		var member domain.MemberID
 		var answer domain.Vote
-		if err := answers.Scan(&number, &member, &answer); err != nil {
-			return nil, fmt.Errorf("load name fix answers: %w", err)
+		if err := rows.Scan(&number, &member, &answer); err != nil {
+			return fmt.Errorf("load %s: %w", table, err)
 		}
-		fixes[index[number]].Answers[member] = answer
+		put(number, member, answer)
 	}
-	return fixes, answers.Err()
+	return rows.Err()
 }
 
 func saveNameFixes(ctx context.Context, tx *sql.Tx, before, after []domain.NameFix) error {
@@ -74,12 +91,21 @@ func saveNameFix(ctx context.Context, tx *sql.Tx, was domain.NameFix, existed bo
 		if err := insertNameFix(ctx, tx, after); err != nil {
 			return err
 		}
-		was = domain.NameFix{Status: domain.NameFixPending}
+		was = domain.NameFix{
+			Status:    domain.NameFixPending,
+			Answers:   map[domain.MemberID]domain.Vote{},
+			Reactions: map[domain.MemberID]domain.Vote{},
+		}
 	} else if !sameProposal(was, after) {
 		return fmt.Errorf("a name fix keeps what it proposed")
 	}
 	if !maps.Equal(was.Answers, after.Answers) {
-		if err := replaceAnswers(ctx, tx, after.Number, after.Answers); err != nil {
+		if err := replaceFixVotes(ctx, tx, "name_fix_answers", after.Number, after.Answers); err != nil {
+			return err
+		}
+	}
+	if !maps.Equal(was.Reactions, after.Reactions) {
+		if err := replaceFixVotes(ctx, tx, "name_fix_reactions", after.Number, after.Reactions); err != nil {
 			return err
 		}
 	}
@@ -105,12 +131,12 @@ func insertNameFix(ctx context.Context, tx *sql.Tx, fix domain.NameFix) error {
 	return err
 }
 
-func replaceAnswers(ctx context.Context, tx *sql.Tx, number domain.NameFixNumber, answers map[domain.MemberID]domain.Vote) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM name_fix_answers WHERE number = ?", number); err != nil {
+func replaceFixVotes(ctx context.Context, tx *sql.Tx, table string, number domain.NameFixNumber, answers map[domain.MemberID]domain.Vote) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE number = ?", number); err != nil {
 		return err
 	}
 	for _, member := range slices.Sorted(maps.Keys(answers)) {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO name_fix_answers(number, member, answer) VALUES(?, ?, ?)",
+		if _, err := tx.ExecContext(ctx, "INSERT INTO "+table+"(number, member, answer) VALUES(?, ?, ?)",
 			number, member, answers[member]); err != nil {
 			return err
 		}

@@ -28,6 +28,7 @@ type engine struct {
 	flusher   mcommand.Flusher
 	photos    photoSearches
 	who       whoSearches
+	same      sameChecks
 	monitor   *platformMonitor
 	pollEvery time.Duration
 	now       func() time.Time
@@ -43,14 +44,23 @@ type platform struct {
 type aiAgents struct {
 	finder     *aicommand.Finder
 	identifier *aicommand.Identifier
+	sameJudge  *aicommand.SameJudge
 }
 
 func newEngine(cfg groupConfig, w *workerDatabases, p platform, ai aiAgents, log *slog.Logger) *engine {
-	return newEngineWithSlots(cfg, w, p, ai, nil, nil, log)
+	return newEngineWithWorkerSlots(cfg, w, p, ai, nil, nil, nil, log)
 }
 
 func newEngineWithSlots(cfg groupConfig, w *workerDatabases, p platform, ai aiAgents, photoSlots, whoSlots chan struct{}, log *slog.Logger) *engine {
+	return newEngineWithWorkerSlots(cfg, w, p, ai, photoSlots, whoSlots, nil, log)
+}
+
+func newEngineWithWorkerSlots(cfg groupConfig, w *workerDatabases, p platform, ai aiAgents, photoSlots, whoSlots, sameSlots chan struct{}, log *slog.Logger) *engine {
 	group := cfg.group()
+	var same sameChecks
+	if ai.sameJudge != nil {
+		same = newSameChecksWithSlots(ai.sameJudge, cfg.PhotoSearchWorkers, sameSlots, log)
+	}
 	return &engine{
 		bot:       w.bot,
 		inbox:     w.inbox,
@@ -60,6 +70,7 @@ func newEngineWithSlots(cfg groupConfig, w *workerDatabases, p platform, ai aiAg
 		flusher:   mcommand.Flusher{Store: w.inbox, Sender: p.sender, Reader: p.delivery, Log: log},
 		photos:    newPhotoSearchesWithSlots(ai.finder, cfg.PhotoSearchWorkers, photoSlots, log),
 		who:       newWhoSearchesWithSlots(ai.identifier, cfg.PhotoSearchWorkers, whoSlots, log),
+		same:      same,
 		pollEvery: cfg.pollEvery(),
 		now:       w.now,
 		log:       log,
@@ -91,12 +102,13 @@ func runEngines(ctx context.Context, engines []*engine, names []string, once boo
 
 func (e *engine) run(ctx context.Context, once bool) error {
 	ctx, cancel := context.WithCancel(ctx)
+	defer e.same.stop(cancel)
 	defer e.who.stop(cancel)
 	defer e.photos.stop(cancel)
 	if err := e.bot.AbandonInterruptedSearches(ctx); err != nil {
 		return fmt.Errorf("abandon interrupted searches: %w", err)
 	}
-	if err := errors.Join(e.claimPhotoSearches(ctx), e.claimWhoSearches(ctx)); err != nil {
+	if err := errors.Join(e.claimPhotoSearches(ctx), e.claimWhoSearches(ctx), e.claimSameChecks(ctx)); err != nil {
 		return err
 	}
 	if once {
@@ -112,6 +124,8 @@ func (e *engine) run(ctx context.Context, once bool) error {
 			e.report(ctx, errors.Join(e.attach(ctx, result), e.relay(ctx)))
 		case result := <-e.who.results:
 			e.report(ctx, errors.Join(e.receiveWho(ctx, result), e.relay(ctx)))
+		case result := <-e.same.results:
+			e.report(ctx, errors.Join(e.receiveSame(ctx, result), e.relay(ctx)))
 		case <-next.C:
 			e.report(ctx, e.cycle(ctx))
 			next.Reset(e.pollEvery)
@@ -123,7 +137,7 @@ func (e *engine) once(ctx context.Context) error {
 	if err := e.cycle(ctx); err != nil {
 		return err
 	}
-	for e.photos.running > 0 || e.who.running > 0 {
+	for e.photos.running > 0 || e.who.running > 0 || e.same.running > 0 {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -133,6 +147,10 @@ func (e *engine) once(ctx context.Context) error {
 			}
 		case result := <-e.who.results:
 			if err := e.receiveWho(ctx, result); err != nil {
+				return err
+			}
+		case result := <-e.same.results:
+			if err := e.receiveSame(ctx, result); err != nil {
 				return err
 			}
 		}
@@ -147,7 +165,7 @@ func (e *engine) report(ctx context.Context, err error) {
 }
 
 func (e *engine) cycle(ctx context.Context) error {
-	attached := errors.Join(e.attachKept(ctx), e.receiveKeptWho(ctx))
+	attached := errors.Join(e.attachKept(ctx), e.receiveKeptWho(ctx), e.receiveKeptSame(ctx))
 	pollErr := e.poller.Poll(ctx)
 	if e.monitor != nil {
 		e.monitor.tick(ctx)
@@ -156,12 +174,14 @@ func (e *engine) cycle(ctx context.Context) error {
 		return errors.Join(attached, fmt.Errorf("poll: %w", pollErr))
 	}
 	inbox := e.applyInbox(ctx)
-	claimed := errors.Join(e.claimPhotoSearches(ctx), e.claimWhoSearches(ctx))
 	reactions := e.countReactions(ctx)
-	due := e.bot.FinalizeDue(ctx, e.now())
-	lapsed := e.bot.ExpireNameFixes(ctx, e.now())
+	now := e.now()
+	due := e.bot.FinalizeDue(ctx, now)
+	lapsed := errors.Join(e.bot.ExpireNameFixes(ctx, now), e.bot.ExpireSameChecks(ctx, now))
+	likedWho := e.bot.NominateLikedWhoSearches(ctx, now)
+	claimed := errors.Join(e.claimPhotoSearches(ctx), e.claimWhoSearches(ctx), e.claimSameChecks(ctx))
 	relay := e.relay(ctx)
-	return errors.Join(attached, inbox, claimed, reactions, due, lapsed, relay, e.flusher.Flush(ctx))
+	return errors.Join(attached, inbox, reactions, due, lapsed, likedWho, claimed, relay, e.flusher.Flush(ctx))
 }
 
 func (e *engine) applyInbox(ctx context.Context) error {
@@ -205,7 +225,11 @@ func (e *engine) relay(ctx context.Context) error {
 	outgoing := make([]mcommand.Outgoing, len(replies))
 	keys := make([]string, len(replies))
 	for i, reply := range replies {
-		outgoing[i] = mcommand.Outgoing{Key: reply.Key, Text: reply.Text, Attachment: reply.Attachment, Tag: announcementTag(reply.Announces)}
+		tag := reply.Tag
+		if tag == "" {
+			tag = announcementTag(reply.Announces)
+		}
+		outgoing[i] = mcommand.Outgoing{Key: reply.Key, Text: reply.Text, Attachment: reply.Attachment, Tag: tag}
 		keys[i] = reply.Key
 	}
 	if err := e.replies.Enqueue(ctx, outgoing); err != nil {
@@ -249,7 +273,75 @@ func (e *engine) countReactions(ctx context.Context) error {
 			return fmt.Errorf("count reactions on nomination %d: %w", nomination, err)
 		}
 	}
+	fixes, err := e.bot.PendingNameFixes(ctx)
+	if err != nil {
+		return err
+	}
+	for _, fix := range fixes {
+		byMember, err := e.reactions.Reactions(ctx, fmt.Sprintf("fix/%d", fix))
+		if err != nil {
+			e.log.WarnContext(ctx, "reaction check skipped", "name_fix", fix, "error", err)
+			continue
+		}
+		if byMember == nil {
+			continue
+		}
+		if err := e.bot.CountNameFixReactions(ctx, fix, byMember); err != nil {
+			return fmt.Errorf("count reactions on name fix %d: %w", fix, err)
+		}
+	}
+	checks, err := e.bot.PendingSameChecks(ctx)
+	if err != nil {
+		return err
+	}
+	for _, check := range checks {
+		byMember, err := e.reactions.Reactions(ctx, fmt.Sprintf("same/%d", check))
+		if err != nil {
+			e.log.WarnContext(ctx, "reaction check skipped", "same_check", check, "error", err)
+			continue
+		}
+		if byMember == nil {
+			continue
+		}
+		if err := e.bot.CountSameCheckReactions(ctx, check, byMember); err != nil {
+			return fmt.Errorf("count reactions on same check %d: %w", check, err)
+		}
+	}
+	who, err := e.bot.WatchableWhoSearches(ctx)
+	if err != nil {
+		return err
+	}
+	for _, item := range who {
+		textReactions, textErr := e.reactions.Reactions(ctx, fmt.Sprintf("who/%d", item.Number))
+		if textErr != nil {
+			e.log.WarnContext(ctx, "reaction check skipped", "who_search", item.Number, "error", textErr)
+		}
+		photoReactions, photoErr := e.reactions.Reactions(ctx, fmt.Sprintf("who-photo/%d", item.Number))
+		if photoErr != nil {
+			e.log.WarnContext(ctx, "reaction check skipped", "who_search_photo", item.Number, "error", photoErr)
+		}
+		if textErr != nil || photoErr != nil {
+			continue
+		}
+		if textReactions == nil && photoReactions == nil {
+			continue
+		}
+		merged := mergeReactionMaps(textReactions, photoReactions)
+		if err := e.bot.CountWhoReactions(ctx, item.Number, merged); err != nil {
+			return fmt.Errorf("count reactions on who search %d: %w", item.Number, err)
+		}
+	}
 	return nil
+}
+
+func mergeReactionMaps(maps ...map[string][]string) map[string][]string {
+	merged := map[string][]string{}
+	for _, m := range maps {
+		for sender, keys := range m {
+			merged[sender] = append(merged[sender], keys...)
+		}
+	}
+	return merged
 }
 
 func (e *engine) claimPhotoSearches(ctx context.Context) error {
@@ -308,6 +400,39 @@ func (e *engine) receiveKeptWho(ctx context.Context) error {
 	var err error
 	for _, result := range kept {
 		err = errors.Join(err, e.receiveWho(ctx, result))
+	}
+	return err
+}
+
+func (e *engine) claimSameChecks(ctx context.Context) error {
+	if e.same.run == nil {
+		return nil
+	}
+	checks, err := e.bot.ClaimSameChecks(ctx)
+	if err != nil {
+		return fmt.Errorf("claim same checks: %w", err)
+	}
+	for _, check := range checks {
+		e.same.start(ctx, check)
+	}
+	return nil
+}
+
+func (e *engine) receiveSame(ctx context.Context, result chat.SameResult) error {
+	if err := e.bot.ReceiveSame(ctx, result); err != nil {
+		e.same.kept = append(e.same.kept, result)
+		return fmt.Errorf("answer same check %d, retried next poll: %w", result.Number, err)
+	}
+	e.same.running--
+	return nil
+}
+
+func (e *engine) receiveKeptSame(ctx context.Context) error {
+	kept := e.same.kept
+	e.same.kept = nil
+	var err error
+	for _, result := range kept {
+		err = errors.Join(err, e.receiveSame(ctx, result))
 	}
 	return err
 }

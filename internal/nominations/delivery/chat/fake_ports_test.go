@@ -19,6 +19,7 @@ type fakePorts struct {
 	persons     []domain.Person
 	nameFixes   []domain.NameFix
 	whoSearches []domain.WhoSearch
+	sameChecks  []domain.SameCheck
 	handled     map[string]bool
 	outbox      []port.Reply
 	relayed     map[string]bool
@@ -32,7 +33,7 @@ func newFakePorts(t *testing.T, members []domain.MemberID, settings domain.Setti
 
 func (f *fakePorts) group() *domain.Group {
 	f.t.Helper()
-	group, err := domain.NewGroup("group-test", f.members, f.settings, f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches)
+	group, err := domain.NewGroup("group-test", f.members, f.settings, f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks)
 	if err != nil {
 		f.t.Fatalf("load the Group: %v", err)
 	}
@@ -69,7 +70,7 @@ func (f *fakePorts) Apply(_ context.Context, messageID string, change port.Chang
 		return err
 	}
 	f.claim(messageID)
-	f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches = group.Persons(), group.Nominations(), group.Shames(), group.NameFixes(), group.WhoSearches()
+	f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks = group.Persons(), group.Nominations(), group.Shames(), group.NameFixes(), group.WhoSearches(), group.SameChecks()
 	f.queue(replies)
 	return nil
 }
@@ -134,6 +135,9 @@ func (f *fakePorts) Standing(context.Context) (port.Standing, error) {
 	latest := map[domain.PersonID]domain.Nomination{}
 	var order []domain.PersonID
 	for _, n := range f.nominations {
+		if n.MergedInto != "" {
+			continue
+		}
 		view := port.NominationView{Number: n.Number, Person: f.name(n.Person), Nominator: n.Nominator, Status: n.Status, Votes: n.Votes, LockedAt: n.LockedAt, Photos: n.Photos}
 		if n.Open() {
 			standing.Open = append(standing.Open, view)
@@ -154,6 +158,22 @@ func (f *fakePorts) Standing(context.Context) (port.Standing, error) {
 		if search.Status == domain.WhoSearching {
 			standing.WhoSearching = append(standing.WhoSearching, search.Number)
 		}
+		if search.Status == domain.WhoFound && search.Figure.Person == "" && search.ReactionStatus != domain.WhoReactionNominated {
+			standing.WatchableWho = append(standing.WatchableWho, port.WatchableWho{Number: search.Number, StartedAt: search.StartedAt})
+		}
+	}
+	for _, fix := range f.nameFixes {
+		if fix.Pending() {
+			standing.PendingFixes = append(standing.PendingFixes, fix.Number)
+		}
+	}
+	for _, check := range f.sameChecks {
+		switch check.Status {
+		case domain.SameJudging:
+			standing.SameJudging = append(standing.SameJudging, check.Number)
+		case domain.SamePending:
+			standing.PendingSameChecks = append(standing.PendingSameChecks, check.Number)
+		}
 	}
 	slices.SortFunc(order, func(a, b domain.PersonID) int { return int(latest[a].Number - latest[b].Number) })
 	for _, id := range order {
@@ -170,10 +190,15 @@ func (f *fakePorts) Standing(context.Context) (port.Standing, error) {
 func (f *fakePorts) Names(context.Context) ([]port.Name, error) {
 	latest := map[domain.PersonID]domain.Nomination{}
 	for _, nomination := range f.nominations {
-		latest[nomination.Person] = nomination
+		if nomination.MergedInto == "" {
+			latest[nomination.Person] = nomination
+		}
 	}
 	var names []port.Name
 	for _, person := range f.persons {
+		if person.MergedInto != "" {
+			continue
+		}
 		for _, spelling := range person.Spellings {
 			names = append(names, port.Name{Alias: string(spelling), Person: person.ID, Display: person.Name, Open: latest[person.ID].Open()})
 		}

@@ -57,6 +57,21 @@ func (c *fakeChat) react(messageID, sender, key string) {
 	c.reactions[messageID] = append(c.reactions[messageID], mdomain.Reaction{Sender: sender, Key: key})
 }
 
+func (c *fakeChat) setReactions(messageID, sender string, keys ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	kept := make([]mdomain.Reaction, 0, len(c.reactions[messageID])+len(keys))
+	for _, r := range c.reactions[messageID] {
+		if r.Sender != sender {
+			kept = append(kept, r)
+		}
+	}
+	for _, key := range keys {
+		kept = append(kept, mdomain.Reaction{Sender: sender, Key: key})
+	}
+	c.reactions[messageID] = kept
+}
+
 func (c *fakeChat) unreadable(messageID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -127,6 +142,8 @@ type blockingAgent struct {
 	runs       int
 	canceled   int
 	identified int
+	sameJudged int
+	sameResult aidomain.SameAnswer
 }
 
 func newBlockingAgent() *blockingAgent {
@@ -182,10 +199,39 @@ func (a *blockingAgent) Identify(ctx context.Context, task aiport.Task) (aidomai
 	return aidomain.NewWhoAnswer(true, "Ada Lovelace", "She wrote the first published computer program.", "https://example.test/ada-lovelace", "photo.jpg")
 }
 
+func (a *blockingAgent) JudgeSame(ctx context.Context, task aiport.Task) (aidomain.SameAnswer, error) {
+	a.mu.Lock()
+	a.sameJudged++
+	result := a.sameResult
+	a.mu.Unlock()
+	if err := os.MkdirAll(task.Raw, 0o700); err != nil {
+		return aidomain.SameAnswer{}, err
+	}
+	a.started <- task.Folder
+	select {
+	case <-a.release:
+	case <-ctx.Done():
+		a.mu.Lock()
+		a.canceled++
+		a.mu.Unlock()
+		return aidomain.SameAnswer{}, ctx.Err()
+	}
+	if result.Reason == "" {
+		return aidomain.NewSameAnswer(true, "Same public figure.")
+	}
+	return result, nil
+}
+
 func (a *blockingAgent) identifications() int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.identified
+}
+
+func (a *blockingAgent) sameJudgements() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.sameJudged
 }
 
 func (a *blockingAgent) counts() (runs, canceled int) {

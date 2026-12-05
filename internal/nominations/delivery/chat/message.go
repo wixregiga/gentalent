@@ -26,6 +26,7 @@ type Reply struct {
 	Key        string
 	Text       string
 	Attachment string
+	Tag        string
 	Announces  int
 }
 
@@ -61,4 +62,27 @@ type PhotoResult struct {
 	Provider   string
 	Summary    string
 	Sources    string
+}
+
+type SameCandidate struct {
+	Name      string
+	Spellings []string
+	Pitches   []string
+}
+
+type SameCheck struct {
+	Number    int
+	First     SameCandidate
+	Second    SameCandidate
+	Original  int
+	Duplicate int
+	Dir       string
+}
+
+type SameResult struct {
+	Number   int
+	Failure  string
+	Same     bool
+	Reason   string
+	Provider string
 }

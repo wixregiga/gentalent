@@ -43,8 +43,21 @@ const (
 	NameFixWithdrawnByItsProposer            Rule = "name-fix-withdrawn-by-its-proposer"
 	NoPendingNameFix                         Rule = "no-pending-name-fix"
 	NameUnchanged                            Rule = "name-unchanged"
-	WhoSearchesWithinDailyLimit              Rule = "who-searches-within-daily-limit"
-	PublicFigureSpelledAsAPersonIsThatPerson Rule = "public-figure-spelled-as-a-person-is-that-person"
+	WhoSearchesWithinDailyLimit               Rule = "who-searches-within-daily-limit"
+	PublicFigureSpelledAsAPersonIsThatPerson  Rule = "public-figure-spelled-as-a-person-is-that-person"
+	SameCheckOnlyWhenGroupAllows              Rule = "same-check-only-when-group-allows"
+	SameCheckComparesDistinctPersons          Rule = "same-check-compares-distinct-persons"
+	OneActiveSameCheckPerPair                 Rule = "one-active-same-check-per-pair"
+	NoPendingSameCheck                        Rule = "no-pending-same-check"
+	NominationMerged                          Rule = "nomination-merged"
+	MergedPersonKeepsEarlierStanding          Rule = "merged-person-keeps-earlier-standing"
+	PriorNoVoterConfirmsSamePerson            Rule = "prior-no-voter-confirms-same-person"
+	DuplicateNominatorConfirmsSamePerson      Rule = "duplicate-nominator-confirms-same-person"
+	DuplicateNominatorNoNeverStopsSameCheck   Rule = "duplicate-nominator-no-never-stops-same-check"
+	SameCheckStoppedWhenAgreementIsOutOfReach Rule = "same-check-stopped-when-agreement-is-out-of-reach"
+	SameCheckLapsesAfterTheSamePersonWindow   Rule = "same-check-lapses-after-the-same-person-window"
+	WhoLikeNominatesOnlyForTheSearcher        Rule = "who-like-nominates-only-for-the-searcher"
+	WhoLikeNominatesAfterTheDelay             Rule = "who-like-nominates-after-the-delay"
 )
 
 type Refusal struct {
@@ -55,6 +68,7 @@ type Refusal struct {
 	Room        int
 	Renominable bool
 	Fix         NameFixNumber
+	SameCheck   SameCheckNumber
 	Next        time.Time
 }
 

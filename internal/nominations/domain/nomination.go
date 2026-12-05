@@ -23,6 +23,7 @@ const exhibitLimit = 2000
 type Nomination struct {
 	Number      NominationNumber
 	Person      PersonID
+	MergedInto  PersonID
 	Nominator   MemberID
 	Status      CertificationStatus
 	Votes       map[MemberID]Vote
@@ -37,7 +38,7 @@ type Nomination struct {
 }
 
 func (n Nomination) Open() bool {
-	return n.Status == Nominated
+	return n.Status == Nominated && n.MergedInto == ""
 }
 
 func (n Nomination) Locked() bool {

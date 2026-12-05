@@ -41,6 +41,15 @@ type config struct {
 	NameFixAgreementPercent      int                   `json:"name_fix_agreement_percent"`
 	NameFixHours                 int                   `json:"name_fix_hours"`
 	WhoSearchDailyLimit          int                   `json:"who_search_daily_limit"`
+	SingleBangAI                 bool                  `json:"single_bang_ai"`
+	SingleBangVotes              bool                  `json:"single_bang_votes"`
+	LikeEmojis                   []string              `json:"like_emojis"`
+	DislikeEmojis                []string              `json:"dislike_emojis"`
+	SamePersonMode               string                `json:"same_person_mode"`
+	SamePersonAgreementPercent   int                   `json:"same_person_agreement_percent"`
+	SamePersonHours              int                   `json:"same_person_hours"`
+	WhoNominateDelaySeconds      int                   `json:"who_nominate_delay_seconds"`
+	WhoNominateHours             int                   `json:"who_nominate_hours"`
 	folder                       string
 }
 
@@ -63,6 +72,15 @@ type configGroupOverride struct {
 	NameFixAgreementPercent      *int              `json:"name_fix_agreement_percent"`
 	NameFixHours                 *int              `json:"name_fix_hours"`
 	WhoSearchDailyLimit          *int              `json:"who_search_daily_limit"`
+	SingleBangAI                 *bool             `json:"single_bang_ai"`
+	SingleBangVotes              *bool             `json:"single_bang_votes"`
+	LikeEmojis                   *[]string         `json:"like_emojis"`
+	DislikeEmojis                *[]string         `json:"dislike_emojis"`
+	SamePersonMode               *string           `json:"same_person_mode"`
+	SamePersonAgreementPercent   *int              `json:"same_person_agreement_percent"`
+	SamePersonHours              *int              `json:"same_person_hours"`
+	WhoNominateDelaySeconds      *int              `json:"who_nominate_delay_seconds"`
+	WhoNominateHours             *int              `json:"who_nominate_hours"`
 }
 
 type groupConfig struct {
@@ -89,6 +107,15 @@ type groupConfig struct {
 	NameFixAgreementPercent      int
 	NameFixHours                 int
 	WhoSearchDailyLimit          int
+	SingleBangAI                 bool
+	SingleBangVotes              bool
+	LikeEmojis                   []string
+	DislikeEmojis                []string
+	SamePersonMode               string
+	SamePersonAgreementPercent   int
+	SamePersonHours              int
+	WhoNominateDelaySeconds      int
+	WhoNominateHours             int
 }
 
 type configMember struct {
@@ -131,6 +158,13 @@ func loadConfig(path string) (config, error) {
 		NameFixAgreementPercent:      100,
 		NameFixHours:                 24,
 		WhoSearchDailyLimit:          5,
+		SingleBangAI:                 true,
+		SingleBangVotes:              true,
+		SamePersonMode:               string(domain.SameModeAI),
+		SamePersonAgreementPercent:   100,
+		SamePersonHours:              24,
+		WhoNominateDelaySeconds:      30,
+		WhoNominateHours:             24,
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		var wrongType *json.UnmarshalTypeError
@@ -138,6 +172,12 @@ func loadConfig(path string) (config, error) {
 			return config{}, fmt.Errorf("%s: %s must be a JSON %s", absolute, wrongType.Field, wrongType.Value)
 		}
 		return config{}, fmt.Errorf("%s: %w", absolute, err)
+	}
+	if cfg.LikeEmojis == nil {
+		cfg.LikeEmojis = chat.DefaultLikeEmojis()
+	}
+	if cfg.DislikeEmojis == nil {
+		cfg.DislikeEmojis = chat.DefaultDislikeEmojis()
 	}
 	cfg.folder = filepath.Dir(absolute)
 	if cfg.Groups == nil {
@@ -191,6 +231,13 @@ func orDefault[T any](override *T, fallback T) T {
 	return fallback
 }
 
+func orDefaultSlice(override *[]string, fallback []string) []string {
+	if override != nil {
+		return slices.Clone(*override)
+	}
+	return slices.Clone(fallback)
+}
+
 func prefixGroupError(name string, err error) error {
 	if name == "" || err == nil {
 		return err
@@ -226,6 +273,15 @@ func (c config) flatGroup() groupConfig {
 		NameFixAgreementPercent:      c.NameFixAgreementPercent,
 		NameFixHours:                 c.NameFixHours,
 		WhoSearchDailyLimit:          c.WhoSearchDailyLimit,
+		SingleBangAI:                 c.SingleBangAI,
+		SingleBangVotes:              c.SingleBangVotes,
+		LikeEmojis:                   slices.Clone(c.LikeEmojis),
+		DislikeEmojis:                slices.Clone(c.DislikeEmojis),
+		SamePersonMode:               c.SamePersonMode,
+		SamePersonAgreementPercent:   c.SamePersonAgreementPercent,
+		SamePersonHours:              c.SamePersonHours,
+		WhoNominateDelaySeconds:      c.WhoNominateDelaySeconds,
+		WhoNominateHours:             c.WhoNominateHours,
 	}
 }
 
@@ -318,6 +374,15 @@ func (c config) resolveGroups() ([]groupConfig, error) {
 			NameFixAgreementPercent:      orDefault(g.NameFixAgreementPercent, c.NameFixAgreementPercent),
 			NameFixHours:                 orDefault(g.NameFixHours, c.NameFixHours),
 			WhoSearchDailyLimit:          orDefault(g.WhoSearchDailyLimit, c.WhoSearchDailyLimit),
+			SingleBangAI:                 orDefault(g.SingleBangAI, c.SingleBangAI),
+			SingleBangVotes:              orDefault(g.SingleBangVotes, c.SingleBangVotes),
+			LikeEmojis:                   orDefaultSlice(g.LikeEmojis, c.LikeEmojis),
+			DislikeEmojis:                orDefaultSlice(g.DislikeEmojis, c.DislikeEmojis),
+			SamePersonMode:               orDefault(g.SamePersonMode, c.SamePersonMode),
+			SamePersonAgreementPercent:   orDefault(g.SamePersonAgreementPercent, c.SamePersonAgreementPercent),
+			SamePersonHours:              orDefault(g.SamePersonHours, c.SamePersonHours),
+			WhoNominateDelaySeconds:      orDefault(g.WhoNominateDelaySeconds, c.WhoNominateDelaySeconds),
+			WhoNominateHours:             orDefault(g.WhoNominateHours, c.WhoNominateHours),
 		})
 	}
 	return resolved, nil
@@ -421,6 +486,40 @@ func (g groupConfig) validateGroup() error {
 	if g.SingleMessageNominationLimit > mostNominationsPerMessage {
 		return fmt.Errorf("single_message_nomination_limit is %d; it must be at most %d", g.SingleMessageNominationLimit, mostNominationsPerMessage)
 	}
+	switch domain.SamePersonMode(g.SamePersonMode) {
+	case domain.SameModeAI, domain.SameModeVote, domain.SameModeOff:
+	default:
+		return fmt.Errorf("same_person_mode is %q; it must be one of: ai, vote, off", g.SamePersonMode)
+	}
+	if g.SamePersonAgreementPercent <= 0 || g.SamePersonAgreementPercent > 100 {
+		return fmt.Errorf("same_person_agreement_percent is %d; it must be more than 0 and at most 100", g.SamePersonAgreementPercent)
+	}
+	if g.SamePersonHours < 1 {
+		return fmt.Errorf("same_person_hours is %d; it must be at least 1", g.SamePersonHours)
+	}
+	if g.WhoNominateDelaySeconds < 0 {
+		return fmt.Errorf("who_nominate_delay_seconds is %d; it must be 0 or more", g.WhoNominateDelaySeconds)
+	}
+	if g.WhoNominateHours < 0 {
+		return fmt.Errorf("who_nominate_hours is %d; it must be 0 or more", g.WhoNominateHours)
+	}
+	seenLikes := map[string]bool{}
+	for _, emoji := range g.LikeEmojis {
+		norm := chat.NormalizeEmoji(emoji)
+		if norm == "" {
+			return errors.New("like_emojis: emojis cannot be blank")
+		}
+		seenLikes[norm] = true
+	}
+	for _, emoji := range g.DislikeEmojis {
+		norm := chat.NormalizeEmoji(emoji)
+		if norm == "" {
+			return errors.New("dislike_emojis: emojis cannot be blank")
+		}
+		if seenLikes[norm] {
+			return fmt.Errorf("like_emojis and dislike_emojis cannot both contain %q", emoji)
+		}
+	}
 	return nil
 }
 
@@ -480,14 +579,19 @@ func (c config) settings() domain.Settings {
 
 func (g groupConfig) settings() domain.Settings {
 	return domain.Settings{
-		GroupOpenNominationLimit:     g.GroupOpenNominationLimit,
-		MemberOpenNominationLimit:    g.MemberOpenNominationLimit,
-		SingleMessageNominationLimit: g.SingleMessageNominationLimit,
-		AllowRenomination:            g.AllowRenomination,
-		AllowNameFixes:               g.AllowNameFixes,
-		NameFixAgreementPercentage:   g.NameFixAgreementPercent,
-		NameFixWindow:                time.Duration(g.NameFixHours) * time.Hour,
-		WhoSearchDailyLimit:          g.WhoSearchDailyLimit,
+		GroupOpenNominationLimit:      g.GroupOpenNominationLimit,
+		MemberOpenNominationLimit:     g.MemberOpenNominationLimit,
+		SingleMessageNominationLimit:  g.SingleMessageNominationLimit,
+		AllowRenomination:             g.AllowRenomination,
+		AllowNameFixes:                g.AllowNameFixes,
+		NameFixAgreementPercentage:    g.NameFixAgreementPercent,
+		NameFixWindow:                 time.Duration(g.NameFixHours) * time.Hour,
+		WhoSearchDailyLimit:           g.WhoSearchDailyLimit,
+		WhoNominateDelay:              time.Duration(g.WhoNominateDelaySeconds) * time.Second,
+		WhoNominateWindow:             time.Duration(g.WhoNominateHours) * time.Hour,
+		SamePersonMode:                domain.SamePersonMode(g.SamePersonMode),
+		SamePersonAgreementPercentage: g.SamePersonAgreementPercent,
+		SamePersonWindow:              time.Duration(g.SamePersonHours) * time.Hour,
 	}
 }
 
@@ -502,6 +606,10 @@ func (g groupConfig) chat(now func() time.Time) chat.Config {
 		PhotoLayout:           g.PhotoLayout,
 		MediaDir:              g.MediaDir,
 		AnnounceReactionVotes: g.AnnounceReactionVotes,
+		SingleBangAI:          g.SingleBangAI,
+		SingleBangVotes:       g.SingleBangVotes,
+		LikeEmojis:            slices.Clone(g.LikeEmojis),
+		DislikeEmojis:         slices.Clone(g.DislikeEmojis),
 		Now:                   now,
 	}
 }
@@ -543,6 +651,26 @@ func settingsError(err error) error {
 	var window domain.NameFixWindowBelowAnHour
 	if errors.As(err, &window) {
 		return fmt.Errorf("name_fix_hours is %d; it must be at least 1", int(window.Value/time.Hour))
+	}
+	var samePercentage domain.SameAgreementPercentageOutOfRange
+	if errors.As(err, &samePercentage) {
+		return fmt.Errorf("same_person_agreement_percent is %d; it must be more than 0 and at most 100", samePercentage.Value)
+	}
+	var sameWindow domain.SamePersonWindowBelowAnHour
+	if errors.As(err, &sameWindow) {
+		return fmt.Errorf("same_person_hours is %d; it must be at least 1", int(sameWindow.Value/time.Hour))
+	}
+	var whoDelay domain.WhoNominateDelayBelowZero
+	if errors.As(err, &whoDelay) {
+		return fmt.Errorf("who_nominate_delay_seconds is %d; it must be 0 or more", int(whoDelay.Value/time.Second))
+	}
+	var whoWin domain.WhoNominateWindowBelowZero
+	if errors.As(err, &whoWin) {
+		return fmt.Errorf("who_nominate_hours is %d; it must be 0 or more", int(whoWin.Value/time.Hour))
+	}
+	var sameMode domain.InvalidSamePersonMode
+	if errors.As(err, &sameMode) {
+		return fmt.Errorf("same_person_mode is %q; it must be one of: ai, vote, off", sameMode.Value)
 	}
 	return err
 }

@@ -7,7 +7,7 @@ import (
 	"gentalent/internal/nominations/domain"
 )
 
-var oneAtATime = domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour}
+var oneAtATime = domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}
 
 func vote(t *testing.T, group *domain.Group, member member, choice domain.Vote) []domain.VoteOutcome {
 	t.Helper()
@@ -50,7 +50,7 @@ func TestVotesChangeUntilTheLastVote(t *testing.T) {
 	}
 	wantUnchanged(t, group, before)
 
-	four, err := domain.NewGroup("group-four", []domain.MemberID{alex.ID, blair.ID, casey.ID, devon.ID}, oneAtATime, nil, nil, nil, nil, nil)
+	four, err := domain.NewGroup("group-four", []domain.MemberID{alex.ID, blair.ID, casey.ID, devon.ID}, oneAtATime, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("four-member group: %v", err)
 	}
@@ -74,7 +74,7 @@ func TestVotesChangeUntilTheLastVote(t *testing.T) {
 	_, err = four.CastVote(blair.ID, []domain.Ballot{{Vote: domain.Yes}}, today)
 	refusal(t, err, domain.VotesChangeUntilTheLastVote)
 
-	two, err := domain.NewGroup("group-two", []domain.MemberID{alex.ID, blair.ID}, oneAtATime, nil, nil, nil, nil, nil)
+	two, err := domain.NewGroup("group-two", []domain.MemberID{alex.ID, blair.ID}, oneAtATime, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("two-member group: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestRepeatedVotesAndEmptyClearsAreSilent(t *testing.T) {
 }
 
 func TestVotesNamingAClosedOrUnknownNominationCountNothing(t *testing.T) {
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 2, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour},
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 2, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour},
 		finalized(1, grace, domain.Certified), open(2, ada, alex))
 	before := snapshot(group)
 	cases := []struct {
@@ -197,7 +197,7 @@ func TestThirdVoteByReactionStartsTheTimer(t *testing.T) {
 
 func TestCloseSpellingNamesOnlyAnOpenNomination(t *testing.T) {
 	sofia := domain.Person{ID: "sofíavergara", Name: "Sofía Vergara"}
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour},
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour},
 		finalized(1, grace, domain.Rejected), open(2, sofia, alex), open(3, ada, alex))
 	before := snapshot(group)
 
@@ -227,7 +227,7 @@ func TestCloseSpellingNamesOnlyAnOpenNomination(t *testing.T) {
 
 func TestCloseSpellingNamesOneNomination(t *testing.T) {
 	adam := domain.Person{ID: "adamdriver", Name: "Adam Driver"}
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour},
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour},
 		open(1, ada, alex), open(2, adam, alex))
 	before := snapshot(group)
 

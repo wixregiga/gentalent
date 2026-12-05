@@ -12,18 +12,26 @@ import (
 )
 
 var (
-	voteStart = regexp.MustCompile(`(?i)(?:^|\s)!!(yes|y|no|n|clear|c)(?:$|[\s!.,;:\-\x{2014}\x{2013}])`)
-	voteWords = map[string]domain.Vote{"yes": domain.Yes, "y": domain.Yes, "no": domain.No, "n": domain.No, "clear": domain.NotVoted, "c": domain.NotVoted}
+	voteStartDouble = regexp.MustCompile(`(?i)(?:^|\s)!!(yes|y|no|n|clear|c)(?:$|[\s!.,;:\-\x{2014}\x{2013}])`)
+	voteStartSingle = regexp.MustCompile(`(?i)(?:^|\s)!{1,2}(yes|y|no|n|clear|c)(?:$|[\s!.,;:\-\x{2014}\x{2013}])`)
+	voteWords       = map[string]domain.Vote{"yes": domain.Yes, "y": domain.Yes, "no": domain.No, "n": domain.No, "clear": domain.NotVoted, "c": domain.NotVoted}
 )
 
 func (b *Bot) vote(ctx context.Context, from Member, msg Message, match []string) error {
+	if !b.config.SingleBangVotes && len(match) > 1 && match[1] == "!" {
+		return nil
+	}
 	text := strings.TrimSpace(msg.Text)
 	known, err := b.names.Handle(ctx)
 	if err != nil {
 		return err
 	}
 	announced, unknown := msg.replyReference()
-	starts := voteStart.FindAllStringSubmatchIndex(text, -1)
+	pattern := voteStartDouble
+	if b.config.SingleBangVotes {
+		pattern = voteStartSingle
+	}
+	starts := pattern.FindAllStringSubmatchIndex(text, -1)
 	var ballots []domain.Ballot
 	for i, start := range starts {
 		end := len(text)
@@ -33,7 +41,7 @@ func (b *Bot) vote(ctx context.Context, from Member, msg Message, match []string
 		choice := voteWords[strings.ToLower(text[start[2]:start[3]])]
 		named := names(known).voting(text[start[1]:end])
 		if named.refused == "" && len(named.refs) == 0 && unknown {
-			if refused, err := b.refuseUnnamed(ctx, msg, "!!Y"); refused || err != nil {
+			if refused, err := b.refuseUnnamed(ctx, msg, b.config.votePrefix()+"Y"); refused || err != nil {
 				return err
 			}
 		}

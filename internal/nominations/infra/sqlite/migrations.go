@@ -29,5 +29,11 @@ func Migrations() []func(context.Context, *sql.Tx) error {
 			}
 			return nil
 		},
+		func(ctx context.Context, tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, sameSchema); err != nil {
+				return fmt.Errorf("create the same check schema: %w", err)
+			}
+			return nil
+		},
 	}
 }

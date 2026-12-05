@@ -99,7 +99,12 @@ func (b *Bot) candidates(parts []segment) ([]domain.Candidate, map[domain.Spelli
 			return nil, nil, fmt.Sprintf("Put a period after the nominee's name, e.g. %s Ada Lovelace. Why they're a generational talent.", part.keyword)
 		}
 		typed[spelling] = name
-		candidates = append(candidates, domain.Candidate{Spelling: spelling, Name: name, Pitch: pitch, WithPhotos: strings.HasPrefix(part.keyword, "!!")})
+		candidates = append(candidates, domain.Candidate{
+			Spelling:   spelling,
+			Name:       name,
+			Pitch:      pitch,
+			WithPhotos: b.config.SingleBangAI || strings.HasPrefix(part.keyword, "!!"),
+		})
 	}
 	return candidates, typed, ""
 }
@@ -125,8 +130,9 @@ func (w wording) announcement(number domain.NominationNumber, from Member, msg M
 }
 
 func (w wording) voteKeys(number domain.NominationNumber) string {
+	v := w.bot.config.votePrefix()
 	if len(w.group.Open()) > 1 {
-		return fmt.Sprintf("Vote: !!Y %d yes · !!N %d no · !!C %d clear", number, number, number)
+		return fmt.Sprintf("Vote: %sY %d yes · %sN %d no · %sC %d clear", v, number, v, number, v, number)
 	}
-	return "Vote: !!Y yes · !!N no · !!C clear"
+	return fmt.Sprintf("Vote: %sY yes · %sN no · %sC clear", v, v, v)
 }

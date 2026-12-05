@@ -13,19 +13,20 @@ func (w wording) refusal(r domain.Refusal) (string, bool) {
 		first = r.Numbers[0]
 	}
 	members := len(w.bot.config.Members)
+	v := w.bot.config.votePrefix()
 	switch r.Rule {
 	case domain.OneOpenNominationPerPerson:
 		if r.Ref.Person != "" {
 			return "Named twice in this message: " + w.named(r.Ref) + ".", true
 		}
-		return lines("Already nominated: "+w.name(first)+", "+w.votesIn(w.nomination(first)), "Vote with !!Y or !!N."), true
+		return lines("Already nominated: "+w.name(first)+", "+w.votesIn(w.nomination(first)), "Vote with "+v+"Y or "+v+"N."), true
 	case domain.OpenNominationsWithinGroupLimit:
 		if len(r.Numbers) == 1 {
 			nomination := w.nomination(first)
-			return fmt.Sprintf("Finish voting on %s first (%d/%d votes in). Respond with !!Y or !!N.", w.name(first), len(nomination.Votes), members), true
+			return fmt.Sprintf("Finish voting on %s first (%d/%d votes in). Respond with %sY or %sN.", w.name(first), len(nomination.Votes), members, v, v), true
 		}
 		return sections(lines(append([]string{fmt.Sprintf("Finish voting first: the Group's limit is %d open Nominations.", r.Limit)}, w.listed(r.Numbers)...)...),
-			fmt.Sprintf("Vote by number: !!Y %d or !!N %d", first, first)), true
+			fmt.Sprintf("Vote by number: %sY %d or %sN %d", v, first, v, first)), true
 	case domain.OpenNominationsWithinMemberLimit:
 		return lines(append([]string{fmt.Sprintf("You already have %d open Nominations, your limit.", len(r.Numbers))}, w.listed(r.Numbers)...)...), true
 	case domain.NominationsPerMessageWithinLimit:
@@ -40,16 +41,19 @@ func (w wording) refusal(r domain.Refusal) (string, bool) {
 			return "Never nominated: " + name + ". Nominate: !gt " + name + ". Pitch", true
 		}
 		if nomination := w.nomination(first); nomination.Open() {
-			return lines("Already nominated: "+w.name(first)+", "+w.votesIn(nomination), "Vote with !!Y or !!N."), true
+			return lines("Already nominated: "+w.name(first)+", "+w.votesIn(nomination), "Vote with "+v+"Y or "+v+"N."), true
 		}
 		return "Already a Generational Talent: " + w.name(first) + ".", true
 	case domain.RenominatedOnlyWhenGroupAllows:
 		return "Renomination is turned off for this Group.", true
 	case domain.PhotosSearchedAtMostOncePerNomination:
 		nomination := w.nomination(first)
-		return fmt.Sprintf("Photos were already requested for %s (%d/%d votes in). Respond with !!Y or !!N.", w.name(first), len(nomination.Votes), members), true
+		if w.bot.config.SingleBangAI {
+			return lines("Already nominated: "+w.name(first)+", "+w.votesIn(nomination), "Photos were already requested for "+w.name(first)+". Vote with "+v+"Y or "+v+"N."), true
+		}
+		return fmt.Sprintf("Photos were already requested for %s (%d/%d votes in). Respond with %sY or %sN.", w.name(first), len(nomination.Votes), members, v, v), true
 	case domain.VoteNamesItsNomination, domain.CloseSpellingNamesOneNomination:
-		return lines(append([]string{fmt.Sprintf("Several Nominations are open. Name one, e.g. !!Y %d", first)}, w.listed(r.Numbers)...)...), true
+		return lines(append([]string{fmt.Sprintf("Several Nominations are open. Name one, e.g. %sY %d", v, first)}, w.listed(r.Numbers)...)...), true
 	case domain.VotesChangeUntilTheLastVote:
 		nomination := w.nomination(first)
 		return lines(fmt.Sprintf("Voting is locked: %d/%d votes are in on %s.", members, members, w.name(first)),
@@ -73,6 +77,11 @@ func (w wording) refusal(r domain.Refusal) (string, bool) {
 		return noNomination(strconv.Itoa(int(r.Ref.Number))), true
 	case domain.NominationClosed:
 		return "Finished already: " + w.name(first) + ".", true
+	case domain.NominationMerged:
+		if target, ok := w.latestOf(r.Ref.Person); ok {
+			return fmt.Sprintf("Merged into %s.", w.name(target.Number)), true
+		}
+		return fmt.Sprintf("Merged into %s.", w.person(r.Ref.Person)), true
 	case domain.NoOpenNomination:
 		return "No open Nomination for " + w.person(r.Ref.Person) + ".", true
 	case domain.CloseSpellingNamesOnlyAnOpenNomination:
@@ -97,6 +106,17 @@ func (w wording) refusal(r domain.Refusal) (string, bool) {
 		return w.whoLimitReached(r), true
 	case domain.NoPendingNameFix:
 		return "No fix is waiting for " + w.name(first) + ". Propose one: !gtfix " + strconv.Itoa(int(first)) + " Correct Name", true
+	case domain.SameCheckOnlyWhenGroupAllows:
+		return "Same person checks are turned off for this Group.", true
+	case domain.SameCheckComparesDistinctPersons:
+		if len(r.Numbers) > 0 {
+			return fmt.Sprintf("%s is already one person.", w.name(r.Numbers[0])), true
+		}
+		return "Pick two different people to compare.", true
+	case domain.OneActiveSameCheckPerPair:
+		return w.pendingSameCheck(r.SameCheck), true
+	case domain.NoPendingSameCheck:
+		return fmt.Sprintf("No same check #%d is waiting.", r.SameCheck), true
 	}
 	return "", false
 }

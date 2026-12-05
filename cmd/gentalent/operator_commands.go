@@ -257,12 +257,19 @@ func groupBusy(ctx context.Context, g groupConfig, live bool) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
+	same, err := nominations.SameChecksRunning(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var running []string
 	if len(photos) > 0 {
 		running = append(running, "photo searches for nominations "+numbered(photos))
 	}
 	if len(who) > 0 {
 		running = append(running, "who searches "+numbered(who))
+	}
+	if len(same) > 0 {
+		running = append(running, "same checks "+numbered(same))
 	}
 	return running, nil
 }

@@ -85,3 +85,14 @@ func (w wording) listed(numbers []domain.NominationNumber) []string {
 	}
 	return listed
 }
+
+func (w wording) latestOf(person domain.PersonID) (domain.Nomination, bool) {
+	canonical := w.group.Canonical(person)
+	nominations := w.group.Nominations()
+	for i := len(nominations) - 1; i >= 0; i-- {
+		if nominations[i].Person == canonical && nominations[i].MergedInto == "" {
+			return nominations[i], true
+		}
+	}
+	return domain.Nomination{}, false
+}

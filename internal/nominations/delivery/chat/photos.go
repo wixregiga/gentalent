@@ -38,6 +38,9 @@ func (b *Bot) AttachPhotos(ctx context.Context, result PhotoResult) error {
 		cmd.Exhibit = fmt.Sprintf("AI media (%s): %s [sources: %s]", result.Provider, result.Summary, result.Sources)
 	}
 	return b.finish.Handle(ctx, cmd, present(b, fmt.Sprintf("photos/%d", number), nil, func(w wording, nomination domain.Nomination) []port.Reply {
+		if nomination.MergedInto != "" {
+			return nil
+		}
 		if !cmd.Found {
 			return []port.Reply{{Text: "No photos found for " + w.name(number) + "."}}
 		}
@@ -65,7 +68,10 @@ func (b *Bot) AbandonInterruptedSearches(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return b.abandonInterruptedWhoSearches(ctx, now)
+	if err := b.abandonInterruptedWhoSearches(ctx, now); err != nil {
+		return err
+	}
+	return b.abandonInterruptedSameChecks(ctx, now)
 }
 
 func slug(name string) string {

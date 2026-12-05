@@ -17,3 +17,11 @@ func WhoAgents() map[string]port.WhoAgent {
 		"agy":    Agy{},
 	}
 }
+
+func SameAgents() map[string]port.SameAgent {
+	return map[string]port.SameAgent{
+		"codex":  Codex{},
+		"claude": Claude{},
+		"agy":    Agy{},
+	}
+}
