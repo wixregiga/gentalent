@@ -22,7 +22,7 @@ import (
 var (
 	alex, blair, casey = domain.MemberID("member-alex"), domain.MemberID("member-blair"), domain.MemberID("member-casey")
 	members            = []domain.MemberID{alex, blair, casey}
-	settings           = domain.Settings{GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 2, SingleMessageNominationLimit: 3, AllowRenomination: true, AllowNameFixes: true, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour}
+	settings           = domain.Settings{GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 2, SingleMessageNominationLimit: 3, AllowRenomination: true, AllowNameFixes: true, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, WhoNominateDelay: 30 * time.Second, WhoNominateWindow: 24 * time.Hour}
 	today              = time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
 )
 

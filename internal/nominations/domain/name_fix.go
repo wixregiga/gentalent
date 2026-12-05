@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -28,6 +27,7 @@ type NameFix struct {
 	Spelling   Spelling
 	Proposer   MemberID
 	Answers    map[MemberID]Vote
+	Reactions  map[MemberID]Vote
 	WithPhotos bool
 	ProposedAt time.Time
 	Status     NameFixStatus
@@ -39,6 +39,11 @@ type NameFixProposal struct {
 	Name       string
 	Spelling   Spelling
 	WithPhotos bool
+}
+
+type NameFixReactionOutcome struct {
+	Fix    NameFix
+	Member MemberID
 }
 
 func (f NameFix) Pending() bool {
@@ -57,6 +62,7 @@ func (f NameFix) Count(answer Vote) int {
 
 func (f NameFix) clone() NameFix {
 	f.Answers = maps.Clone(f.Answers)
+	f.Reactions = maps.Clone(f.Reactions)
 	return f
 }
 
@@ -81,6 +87,9 @@ func (g *Group) ProposeNameFix(by MemberID, proposal NameFixProposal, at time.Ti
 		return NameFix{}, Refusal{Rule: UnknownNomination, Ref: Ref{Number: proposal.Nomination}}
 	}
 	nomination := next.nominations[i]
+	if nomination.MergedInto != "" {
+		return NameFix{}, Refusal{Rule: NominationMerged, Numbers: []NominationNumber{nomination.Number}, Ref: Ref{Person: next.canonical(nomination.Person)}}
+	}
 	person := next.persons[nomination.Person]
 	if proposal.Name == person.Name {
 		return NameFix{}, Refusal{Rule: NameUnchanged, Numbers: []NominationNumber{nomination.Number}}
@@ -105,13 +114,13 @@ func (g *Group) ProposeNameFix(by MemberID, proposal NameFixProposal, at time.Ti
 		Spelling:   proposal.Spelling,
 		Proposer:   by,
 		Answers:    map[MemberID]Vote{},
+		Reactions:  map[MemberID]Vote{},
 		WithPhotos: proposal.WithPhotos,
 		ProposedAt: at,
 		Status:     NameFixPending,
 	}
 	next.nameFixes = append(next.nameFixes, fix)
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return NameFix{}, err
 	}
 	agreed, err := next.AgreeToNameFix(by, fix.Nomination, at)
@@ -131,26 +140,33 @@ func (g *Group) AgreeToNameFix(by MemberID, nomination NominationNumber, at time
 	if err != nil {
 		return NameFix{}, err
 	}
-	fix := &next.nameFixes[i]
-	fix.Answers[by] = Yes
-	if next.AssertNameFixedOnlyWhenEnoughMembersAgree(*fix) == nil {
-		if err := next.AssertNameFixedOncePerPerson(fix.Person); err != nil {
-			return NameFix{}, err
-		}
-		if err := next.AssertNameFixNeverTakesAnotherPersonsSpelling(fix.Person, fix.Spelling); err != nil {
-			return NameFix{}, err
-		}
-		next.fixName(i, at)
-		if err := next.AssertEarlierSpellingsStillNameThePerson(g.persons[fix.Person].Spellings, fix.Person); err != nil {
-			return NameFix{}, err
-		}
+	if err := next.agreeToNameFixAt(i, by, at); err != nil {
+		return NameFix{}, err
 	}
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return NameFix{}, err
 	}
 	*g = *next
 	return next.nameFixes[i].clone(), nil
+}
+
+func (g *Group) agreeToNameFixAt(i int, by MemberID, at time.Time) error {
+	before := g.persons[g.nameFixes[i].Person].Spellings
+	fix := &g.nameFixes[i]
+	fix.Answers[by] = Yes
+	if g.AssertNameFixedOnlyWhenEnoughMembersAgree(*fix) == nil {
+		if err := g.AssertNameFixedOncePerPerson(fix.Person); err != nil {
+			return err
+		}
+		if err := g.AssertNameFixNeverTakesAnotherPersonsSpelling(fix.Person, fix.Spelling); err != nil {
+			return err
+		}
+		g.fixName(i, at)
+		if err := g.AssertEarlierSpellingsStillNameThePerson(before, fix.Person); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (g *Group) StopNameFix(by MemberID, nomination NominationNumber, at time.Time) (NameFix, error) {
@@ -162,26 +178,72 @@ func (g *Group) StopNameFix(by MemberID, nomination NominationNumber, at time.Ti
 	if err != nil {
 		return NameFix{}, err
 	}
-	fix := &next.nameFixes[i]
+	if err := next.stopNameFixAt(i, by, at); err != nil {
+		return NameFix{}, err
+	}
+	if err := next.ensureInvariants(); err != nil {
+		return NameFix{}, err
+	}
+	*g = *next
+	return next.nameFixes[i].clone(), nil
+}
+
+func (g *Group) stopNameFixAt(i int, by MemberID, at time.Time) error {
+	fix := &g.nameFixes[i]
 	fix.Answers[by] = No
 	switch {
 	case by == fix.Proposer:
 		fix.Status, fix.EndedAt = NameFixWithdrawn, at
-	case next.outOfReach(*fix):
+	case g.outOfReach(*fix):
 		fix.Status, fix.EndedAt = NameFixStopped, at
 	}
-	if err := next.AssertNameFixWithdrawnByItsProposer(*fix, by); err != nil {
-		return NameFix{}, err
+	if err := g.AssertNameFixWithdrawnByItsProposer(*fix, by); err != nil {
+		return err
 	}
-	if err := next.AssertNameFixStoppedWhenAgreementIsOutOfReach(*fix); err != nil {
-		return NameFix{}, err
+	return g.AssertNameFixStoppedWhenAgreementIsOutOfReach(*fix)
+}
+
+func (g *Group) CountNameFixReactions(number NameFixNumber, reactions map[MemberID]Vote, at time.Time) ([]NameFixReactionOutcome, error) {
+	next := g.clone()
+	i, ok := next.fixIndex(number)
+	if !ok || !next.nameFixes[i].Pending() {
+		return nil, nil
 	}
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
-		return NameFix{}, err
+	var outcomes []NameFixReactionOutcome
+	for _, member := range next.members {
+		fix := &next.nameFixes[i]
+		if !fix.Pending() {
+			break
+		}
+		before, after := fix.Reactions[member.ID], reactions[member.ID]
+		if before == after {
+			continue
+		}
+		record(&fix.Reactions, member.ID, after)
+		switch after {
+		case Yes:
+			if fix.Answers[member.ID] == Yes {
+				continue
+			}
+			if err := next.agreeToNameFixAt(i, member.ID, at); err != nil {
+				continue
+			}
+			outcomes = append(outcomes, NameFixReactionOutcome{Fix: next.nameFixes[i].clone(), Member: member.ID})
+		case No:
+			if fix.Answers[member.ID] == No {
+				continue
+			}
+			if err := next.stopNameFixAt(i, member.ID, at); err != nil {
+				continue
+			}
+			outcomes = append(outcomes, NameFixReactionOutcome{Fix: next.nameFixes[i].clone(), Member: member.ID})
+		}
+	}
+	if err := next.ensureInvariants(); err != nil {
+		return nil, err
 	}
 	*g = *next
-	return fix.clone(), nil
+	return outcomes, nil
 }
 
 func (g *Group) ExpireNameFixes(now time.Time) ([]NameFix, error) {
@@ -194,8 +256,7 @@ func (g *Group) ExpireNameFixes(now time.Time) ([]NameFix, error) {
 			lapsed = append(lapsed, fix.clone())
 		}
 	}
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next

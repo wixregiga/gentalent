@@ -34,6 +34,11 @@ func (h *harness) answerWho(result chat.WhoResult) port.Reply {
 		h.t.Fatalf("ReceiveWho %+v: %v", result, err)
 	}
 	replies := h.fresh()
+	if len(replies) == 2 && replies[0].Tag != "" && replies[1].Text == "" && replies[1].Attachment != "" {
+		merged := replies[0]
+		merged.Attachment = replies[1].Attachment
+		return merged
+	}
 	if len(replies) != 1 {
 		h.t.Fatalf("one reply answers a who search, got %+v", replies)
 	}

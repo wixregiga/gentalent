@@ -15,6 +15,7 @@ import (
 	"gentalent/internal/ai/infra/programs"
 	aiport "gentalent/internal/ai/port"
 	mcommand "gentalent/internal/messaging/app/command"
+	"gentalent/internal/nominations/delivery/chat"
 )
 
 const (
@@ -43,6 +44,9 @@ func testConfig(t *testing.T) groupConfig {
 		PollSeconds:         1, PhotoLayout: "individual", PhotoSearchWorkers: 2,
 		GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3,
 		NameFixAgreementPercent: 100, NameFixHours: 24, WhoSearchDailyLimit: 5,
+		SamePersonMode: "ai", SamePersonAgreementPercent: 100, SamePersonHours: 24,
+		WhoNominateDelaySeconds: 30, WhoNominateHours: 24,
+		LikeEmojis: chat.DefaultLikeEmojis(), DislikeEmojis: chat.DefaultDislikeEmojis(),
 	}
 }
 
@@ -57,7 +61,12 @@ type testBot struct {
 
 func startBot(t *testing.T, cfg groupConfig, chat *fakeChat, agent *blockingAgent) *testBot {
 	t.Helper()
-	databases, err := openWorker(t.Context(), cfg, true, time.Now)
+	return startBotWithClock(t, cfg, chat, agent, time.Now)
+}
+
+func startBotWithClock(t *testing.T, cfg groupConfig, chat *fakeChat, agent *blockingAgent, now func() time.Time) *testBot {
+	t.Helper()
+	databases, err := openWorker(t.Context(), cfg, true, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,8 +83,12 @@ func startBot(t *testing.T, cfg groupConfig, chat *fakeChat, agent *blockingAgen
 	if err != nil {
 		t.Fatal(err)
 	}
+	sameJudge, err := aicommand.NewSameJudge([]aidomain.Provider{{CLI: "fake", Model: "test"}}, map[string]aiport.SameAgent{"fake": agent})
+	if err != nil {
+		t.Fatal(err)
+	}
 	on := platform{reader: chat, sender: chat, delivery: chat}
-	e := newEngine(cfg, databases, on, aiAgents{finder: finder, identifier: identifier}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := newEngine(cfg, databases, on, aiAgents{finder: finder, identifier: identifier, sameJudge: sameJudge}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	e.pollEvery = 10 * time.Millisecond
 	return &testBot{t: t, cfg: cfg, chat: chat, agent: agent, databases: databases, engine: e}
 }

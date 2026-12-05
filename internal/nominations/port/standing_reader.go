@@ -17,13 +17,22 @@ type NominationView struct {
 	Photos    domain.PhotoStatus
 }
 
+type WatchableWho struct {
+	Number    domain.WhoSearchNumber
+	StartedAt time.Time
+}
+
 type Standing struct {
-	Open         []NominationView
-	Latest       NominationView
-	Certified    []string
-	Rejected     []string
-	Searching    []domain.NominationNumber
-	WhoSearching []domain.WhoSearchNumber
+	Open              []NominationView
+	Latest            NominationView
+	Certified         []string
+	Rejected          []string
+	Searching         []domain.NominationNumber
+	WhoSearching      []domain.WhoSearchNumber
+	SameJudging       []domain.SameCheckNumber
+	PendingFixes      []domain.NameFixNumber
+	PendingSameChecks []domain.SameCheckNumber
+	WatchableWho      []WatchableWho
 }
 
 type StandingReader interface {

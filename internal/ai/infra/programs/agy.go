@@ -25,6 +25,14 @@ func (Agy) Identify(ctx context.Context, task port.Task) (domain.WhoAnswer, erro
 	return decodeWhoAnswer(output)
 }
 
+func (Agy) JudgeSame(ctx context.Context, task port.Task) (domain.SameAnswer, error) {
+	output, err := runAgy(ctx, task, sameCheck)
+	if err != nil {
+		return domain.SameAnswer{}, err
+	}
+	return decodeSameAnswer(output)
+}
+
 func runAgy(ctx context.Context, task port.Task, j job) (string, error) {
 	if err := emptyRawFolder(task.Raw); err != nil {
 		return "", err

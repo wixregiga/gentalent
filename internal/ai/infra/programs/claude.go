@@ -25,6 +25,14 @@ func (Claude) Identify(ctx context.Context, task port.Task) (domain.WhoAnswer, e
 	return decodeWhoAnswer(output)
 }
 
+func (Claude) JudgeSame(ctx context.Context, task port.Task) (domain.SameAnswer, error) {
+	output, err := runClaude(ctx, task, sameCheck)
+	if err != nil {
+		return domain.SameAnswer{}, err
+	}
+	return decodeSameAnswer(output)
+}
+
 func runClaude(ctx context.Context, task port.Task, j job) (string, error) {
 	if err := emptyRawFolder(task.Raw); err != nil {
 		return "", err

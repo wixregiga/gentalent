@@ -10,32 +10,36 @@ import (
 	"gentalent/internal/nominations/domain"
 )
 
-func loadGroupRows(ctx context.Context, tx *sql.Tx) ([]domain.Person, []domain.Nomination, []domain.Shame, []domain.NameFix, []domain.WhoSearch, error) {
+func loadGroupRows(ctx context.Context, tx *sql.Tx) ([]domain.Person, []domain.Nomination, []domain.Shame, []domain.NameFix, []domain.WhoSearch, []domain.SameCheck, error) {
 	persons, err := loadPersons(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, err
 	}
 	nominations, err := loadNominations(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, err
 	}
 	shames, err := loadShames(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, err
 	}
 	nameFixes, err := loadNameFixes(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, err
 	}
 	whoSearches, err := loadWhoSearches(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, err
 	}
-	return persons, nominations, shames, nameFixes, whoSearches, nil
+	sameChecks, err := loadSameChecks(ctx, tx)
+	if err != nil {
+		return nil, nil, nil, nil, nil, nil, err
+	}
+	return persons, nominations, shames, nameFixes, whoSearches, sameChecks, nil
 }
 
 func loadNominations(ctx context.Context, tx *sql.Tx) ([]domain.Nomination, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT number, person_id, nominator, status, nominated_at, locked_at,
+	rows, err := tx.QueryContext(ctx, `SELECT number, person_id, COALESCE(merged_into, ''), nominator, status, nominated_at, locked_at,
 		finalized_at, pitch, photos, strip FROM nominations ORDER BY number`)
 	if err != nil {
 		return nil, fmt.Errorf("load nominations: %w", err)
@@ -46,7 +50,7 @@ func loadNominations(ctx context.Context, tx *sql.Tx) ([]domain.Nomination, erro
 	for rows.Next() {
 		var n domain.Nomination
 		var nominatedAt, lockedAt, finalizedAt string
-		if err := rows.Scan(&n.Number, &n.Person, &n.Nominator, &n.Status, &nominatedAt, &lockedAt,
+		if err := rows.Scan(&n.Number, &n.Person, &n.MergedInto, &n.Nominator, &n.Status, &nominatedAt, &lockedAt,
 			&finalizedAt, &n.Pitch, &n.Photos, &n.Strip); err != nil {
 			return nil, fmt.Errorf("load nominations: %w", err)
 		}
@@ -145,7 +149,7 @@ func loadShames(ctx context.Context, tx *sql.Tx) ([]domain.Shame, error) {
 }
 
 func saveGroupRows(ctx context.Context, tx *sql.Tx, persons []domain.Person, nominations []domain.Nomination, shames []domain.Shame,
-	nameFixes []domain.NameFix, whoSearches []domain.WhoSearch, group *domain.Group) error {
+	nameFixes []domain.NameFix, whoSearches []domain.WhoSearch, sameChecks []domain.SameCheck, group *domain.Group) error {
 	if err := savePersons(ctx, tx, persons, group.Persons()); err != nil {
 		return err
 	}
@@ -175,7 +179,10 @@ func saveGroupRows(ctx context.Context, tx *sql.Tx, persons []domain.Person, nom
 	if err := saveNameFixes(ctx, tx, nameFixes, group.NameFixes()); err != nil {
 		return err
 	}
-	return saveWhoSearches(ctx, tx, whoSearches, group.WhoSearches())
+	if err := saveWhoSearches(ctx, tx, whoSearches, group.WhoSearches()); err != nil {
+		return err
+	}
+	return saveSameChecks(ctx, tx, sameChecks, group.SameChecks())
 }
 
 func saveNomination(ctx context.Context, tx *sql.Tx, was domain.Nomination, existed bool, after domain.Nomination) error {
@@ -205,14 +212,20 @@ func saveNomination(ctx context.Context, tx *sql.Tx, was domain.Nomination, exis
 }
 
 func insertNomination(ctx context.Context, tx *sql.Tx, n domain.Nomination) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO nominations(number, person_id, nominator, status, nominated_at, locked_at,
-		finalized_at, pitch, photos, strip) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		n.Number, n.Person, n.Nominator, n.Status, formatTime(n.NominatedAt), formatTime(n.LockedAt),
+	_, err := tx.ExecContext(ctx, `INSERT INTO nominations(number, person_id, merged_into, nominator, status, nominated_at, locked_at,
+		finalized_at, pitch, photos, strip) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.Number, n.Person, nullable(string(n.MergedInto)), n.Nominator, n.Status, formatTime(n.NominatedAt), formatTime(n.LockedAt),
 		formatTime(n.FinalizedAt), n.Pitch, n.Photos, n.Strip)
 	return err
 }
 
 func updateNomination(ctx context.Context, tx *sql.Tx, was, after domain.Nomination) error {
+	if was.MergedInto != after.MergedInto {
+		if _, err := tx.ExecContext(ctx, "UPDATE nominations SET merged_into = ? WHERE number = ?",
+			nullable(string(after.MergedInto)), after.Number); err != nil {
+			return err
+		}
+	}
 	if was.Status != after.Status || !was.FinalizedAt.Equal(after.FinalizedAt) {
 		if _, err := tx.ExecContext(ctx, "UPDATE nominations SET status = ?, finalized_at = ? WHERE number = ?",
 			after.Status, formatTime(after.FinalizedAt), after.Number); err != nil {

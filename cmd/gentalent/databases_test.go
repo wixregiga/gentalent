@@ -69,8 +69,8 @@ func TestAMigratedDatabaseReopensUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	nominations, messaging := shapeOf(t, ctx, cfg.NominationsDatabase), shapeOf(t, ctx, cfg.MessagingDatabase)
-	if nominations.version != 3 || !hasTables(nominations, "meta", "persons", "aliases", "nominations", "votes", "reactions", "exhibits", "shames", "feedback", "handled", "outbox", "name_fixes", "name_fix_answers", "who_searches") {
-		t.Fatalf("a fresh nominations database gets the whole schema at version 3: %+v", nominations)
+	if nominations.version != 4 || !hasTables(nominations, "meta", "persons", "aliases", "nominations", "votes", "reactions", "exhibits", "shames", "feedback", "handled", "outbox", "name_fixes", "name_fix_answers", "name_fix_reactions", "who_searches", "who_search_reactions", "same_checks", "same_check_answers", "same_check_reactions") {
+		t.Fatalf("a fresh nominations database gets the whole schema at version 4: %+v", nominations)
 	}
 	if messaging.version != 1 || !hasTables(messaging, "meta", "processed", "inbox", "outbox") {
 		t.Fatalf("a fresh messaging database gets the whole schema at version 1: %+v", messaging)

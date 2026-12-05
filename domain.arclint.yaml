@@ -39,10 +39,15 @@ contexts:
             identity: NameFixNumber
           WhoSearch:
             definition: >-
-              A Member's search for who a description fits, which AI answers
-              with one public figure, a short blurb and one photo, keeping any
-              source link out of the reply.
+              A Member's search for who a description fits, answered with one
+              public figure, blurb and photo, which the searcher may nominate by
+              liking.
             identity: WhoSearchNumber
+          SameCheck:
+            definition: >-
+              A Member's check of whether two Persons are the same person,
+              decided by AI or Group voting.
+            identity: SameCheckNumber
         invariants:
           nomination-limit-not-less-than-one:
             statement: Every nomination limit a Group sets is at least one.
@@ -78,6 +83,24 @@ contexts:
             verified_by:
               - internal/nominations/domain/group_test.go:TestGroupHasAtLeastTwoMembers
               - internal/messaging/infra/beeper/transport_test.go:TestVerifyChatAllowsTwoMemberSingleChatAndRefusesMismatchedTypes
+          one-active-same-check-per-pair:
+            statement: Two Persons have at most one active SameCheck.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestOneActiveSameCheckPerPair
+          same-person-agreement-percentage-within-range:
+            statement: >-
+              Every same person agreement percentage a Group sets is more than 0
+              and at most 100.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSamePersonAgreementPercentageWithinRange
+          same-person-window-at-least-one-hour:
+            statement: Every same person window a Group sets is at least one hour.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSamePersonWindowAtLeastOneHour
+          who-nominate-delay-not-negative:
+            statement: Every who nomination delay a Group sets is not negative.
+            verified_by:
+              - internal/nominations/domain/who_search_test.go:TestWhoNominateDelayNotNegative
         assertions:
           open-nominations-within-group-limit:
             on: Nominate
@@ -272,6 +295,74 @@ contexts:
               vote is in.
             verified_by:
               - internal/nominations/domain/vote_test.go:TestVotesChangeUntilTheLastVote
+          same-check-only-when-group-allows:
+            on: ProposeSameCheck
+            statement: >-
+              Two Persons are checked for sameness only when the Group allows
+              same checks.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSameCheckOnlyWhenGroupAllows
+          same-check-compares-distinct-persons:
+            on: ProposeSameCheck
+            statement: A SameCheck compares two distinct Persons.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSameCheckComparesDistinctPersons
+          merged-person-keeps-earlier-standing:
+            on: ResolveSameCheck
+            statement: >-
+              Merging two Persons keeps the earlier Person's standing and moves
+              the later Person's spellings to them.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestMergedPersonKeepsEarlierStanding
+          prior-no-voter-confirms-same-person:
+            on: AgreeToSameCheck
+            statement: >-
+              In vote mode, a Member who voted no on the earlier Person's
+              rejected Nomination confirms they are the same.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestPriorNoVoterConfirmsSamePerson
+          duplicate-nominator-confirms-same-person:
+            on: AgreeToSameCheck
+            statement: >-
+              In vote mode, the later Person's nominator agreeing confirms they
+              are the same.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestDuplicateNominatorConfirmsSamePerson
+          duplicate-nominator-no-never-stops-same-check:
+            on: RejectSameCheck
+            statement: >-
+              In vote mode, the later Person's nominator saying no never stops a
+              SameCheck unless they proposed it.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestDuplicateNominatorNoNeverStopsSameCheck
+          same-check-stopped-when-agreement-is-out-of-reach:
+            on: RejectSameCheck
+            statement: >-
+              A vote-mode SameCheck stops once enough eligible Members say no
+              that agreement is out of reach.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSameCheckStoppedWhenAgreementIsOutOfReach
+          same-check-lapses-after-the-same-person-window:
+            on: ExpireSameChecks
+            statement: >-
+              A vote-mode SameCheck without enough agreement when the same
+              person window ends lapses without merging.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSameCheckLapsesAfterTheSamePersonWindow
+          who-like-nominates-only-for-the-searcher:
+            on: CountWhoReactions
+            statement: >-
+              Only the Member who started a WhoSearch triggers nomination by
+              liking its answer.
+            verified_by:
+              - internal/nominations/domain/who_search_test.go:TestWhoLikeNominatesOnlyForTheSearcher
+          who-like-nominates-after-the-delay:
+            on: NominateLikedWhoSearches
+            statement: >-
+              A liked WhoSearch nominates its public figure only after the like
+              stays unchanged for the Group's delay.
+            verified_by:
+              - internal/nominations/domain/who_search_test.go:TestWhoLikeNominatesAfterTheDelay
     value_objects:
       CertificationStatus:
         definition: >-
@@ -329,8 +420,8 @@ contexts:
               - internal/messaging/domain/update_policy_test.go:TestExternalIncompatibleUpdateKeepsRunning
   ai:
     definition: >-
-      AI agents that do work for the Group, now finding a Person's photos and
-      who a description fits, within limits.
+      AI agents that do work for the Group, finding a Person's photos, who a
+      description fits, and whether two Persons are the same.
 relations:
   - from: messaging
     to: nominations
@@ -343,5 +434,5 @@ relations:
     to: nominations
     kind: customer_supplier
     description: >-
-      AI finds a Person's photos, and who a description fits, when the
-      nomination process asks.
+      AI finds a Person's photos, who a description fits, and whether two
+      Persons are the same when the nomination process asks.

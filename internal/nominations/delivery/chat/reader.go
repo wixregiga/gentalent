@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"time"
 
 	"gentalent/internal/nominations/app/query"
 	"gentalent/internal/nominations/port"
@@ -42,6 +43,11 @@ func NewReader(config Config, ports ReadPorts) *Reader {
 	}
 }
 
+type WatchableWho struct {
+	Number    int
+	StartedAt time.Time
+}
+
 func (r *Reader) Unrelayed(ctx context.Context) ([]Reply, error) {
 	stored, err := r.unrelayed.Handle(ctx)
 	if err != nil {
@@ -49,7 +55,7 @@ func (r *Reader) Unrelayed(ctx context.Context) ([]Reply, error) {
 	}
 	replies := make([]Reply, len(stored))
 	for i, reply := range stored {
-		replies[i] = Reply{Key: reply.Key, Text: reply.Text, Attachment: reply.Attachment, Announces: int(reply.Announces)}
+		replies[i] = Reply{Key: reply.Key, Text: reply.Text, Attachment: reply.Attachment, Tag: reply.Tag, Announces: int(reply.Announces)}
 	}
 	return replies, nil
 }
@@ -76,6 +82,61 @@ func (r *Reader) SearchesRunning(ctx context.Context) ([]int, error) {
 		running[i] = int(number)
 	}
 	return running, nil
+}
+
+func (r *Reader) SameChecksRunning(ctx context.Context) ([]int, error) {
+	standing, err := r.standing.Handle(ctx)
+	if err != nil {
+		return nil, err
+	}
+	running := make([]int, len(standing.SameJudging))
+	for i, number := range standing.SameJudging {
+		running[i] = int(number)
+	}
+	return running, nil
+}
+
+func (r *Reader) PendingNameFixes(ctx context.Context) ([]int, error) {
+	standing, err := r.standing.Handle(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pending := make([]int, len(standing.PendingFixes))
+	for i, number := range standing.PendingFixes {
+		pending[i] = int(number)
+	}
+	return pending, nil
+}
+
+func (r *Reader) PendingSameChecks(ctx context.Context) ([]int, error) {
+	standing, err := r.standing.Handle(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pending := make([]int, len(standing.PendingSameChecks))
+	for i, number := range standing.PendingSameChecks {
+		pending[i] = int(number)
+	}
+	return pending, nil
+}
+
+func (r *Reader) WatchableWhoSearches(ctx context.Context) ([]WatchableWho, error) {
+	window := r.config.Settings.WhoNominateWindow
+	if window == 0 {
+		return nil, nil
+	}
+	standing, err := r.standing.Handle(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := r.config.Now()
+	watchable := make([]WatchableWho, 0, len(standing.WatchableWho))
+	for _, item := range standing.WatchableWho {
+		if now.Sub(item.StartedAt) <= window {
+			watchable = append(watchable, WatchableWho{Number: int(item.Number), StartedAt: item.StartedAt})
+		}
+	}
+	return watchable, nil
 }
 
 func (r *Reader) member(id string) (Member, bool) {

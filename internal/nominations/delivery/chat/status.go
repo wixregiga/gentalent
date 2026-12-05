@@ -25,7 +25,7 @@ func (r *Reader) statusText(standing port.Standing) string {
 		if standing.Latest.Number != 0 {
 			last = fmt.Sprintf("Last: %s (#%d), %s", literal(standing.Latest.Person), standing.Latest.Number, standing.Latest.Status)
 		}
-		return sections(lines("No vote right now", last, record), lines(nominateKeys, "More: !gtlist · !gthelp"))
+		return sections(lines("No vote right now", last, record), lines(r.config.nominateUsage(), "More: !gtlist · !gthelp"))
 	}
 	summary := make([]string, 0, len(standing.Open))
 	var finish []string
@@ -36,12 +36,17 @@ func (r *Reader) statusText(standing port.Standing) string {
 			finish = append(finish, fmt.Sprintf("Finish now: !final %d (@%s)", open.Number, literal(nominator.Name)))
 		}
 	}
-	keys := []string{voteKeys}
+	keys := []string{r.config.voteHelpKeys()}
+	v := r.config.votePrefix()
 	if len(standing.Open) > 1 {
-		keys = []string{fmt.Sprintf("Vote: !!Y %d yes · !!N %d no · !!C %d clear", standing.Open[0].Number, standing.Open[0].Number, standing.Open[0].Number)}
+		keys = []string{fmt.Sprintf("Vote: %sY %d yes · %sN %d no · %sC %d clear", v, standing.Open[0].Number, v, standing.Open[0].Number, v, standing.Open[0].Number)}
 	}
 	if only := standing.Open[0]; len(standing.Open) == 1 && only.LockedAt.IsZero() && only.Photos == domain.NoPhotos {
-		keys = append(keys, "Add photos: !!gt "+literal(only.Person))
+		addCmd := "!!gt"
+		if r.config.SingleBangAI {
+			addCmd = "!gt"
+		}
+		keys = append(keys, "Add photos: "+addCmd+" "+literal(only.Person))
 	}
 	return sections(lines(append(summary, record)...), lines(append(append(keys, finish...), "More: !gtlist · !gthelp")...))
 }

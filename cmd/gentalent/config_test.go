@@ -114,6 +114,11 @@ func TestTheExampleConfigLoadsAndRefusesItsPlaceholders(t *testing.T) {
 	if cfg.settings().GroupOpenNominationLimit != 1 || cfg.PhotoSearchWorkers != 3 || len(cfg.AIProviders) != 3 {
 		t.Fatalf("the example shows the defaults: %+v", cfg)
 	}
+	if !cfg.SingleBangAI || !cfg.SingleBangVotes || len(cfg.LikeEmojis) != 2 || len(cfg.DislikeEmojis) != 4 ||
+		cfg.SamePersonMode != "ai" || cfg.SamePersonAgreementPercent != 100 || cfg.SamePersonHours != 24 ||
+		cfg.WhoNominateDelaySeconds != 30 || cfg.WhoNominateHours != 24 {
+		t.Fatalf("unexpected new feature defaults in example config: %+v", cfg)
+	}
 }
 
 func TestTenNominationsInOneMessageIsTheHighestLimit(t *testing.T) {
@@ -199,5 +204,67 @@ func TestFlatConfigAcceptsTwoAndFourMemberRosters(t *testing.T) {
 				t.Fatalf("roster %s refused: %v", tc.name, err)
 			}
 		})
+	}
+}
+
+func TestSamePersonAndEmojiAndWhoNominationConfigValidationAndOverrides(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(map[string]any)
+		want   string
+	}{
+		{"invalid same_person_mode", func(v map[string]any) { v["same_person_mode"] = "magic" }, "same_person_mode"},
+		{"same_person_agreement_percent 0", func(v map[string]any) { v["same_person_agreement_percent"] = 0 }, "same_person_agreement_percent is 0"},
+		{"same_person_agreement_percent 101", func(v map[string]any) { v["same_person_agreement_percent"] = 101 }, "same_person_agreement_percent is 101"},
+		{"same_person_hours 0", func(v map[string]any) { v["same_person_hours"] = 0 }, "same_person_hours is 0"},
+		{"who_nominate_delay_seconds negative", func(v map[string]any) { v["who_nominate_delay_seconds"] = -1 }, "who_nominate_delay_seconds is -1"},
+		{"who_nominate_hours negative", func(v map[string]any) { v["who_nominate_hours"] = -1 }, "who_nominate_hours is -1"},
+		{"blank like emoji", func(v map[string]any) { v["like_emojis"] = []string{"  "} }, "like_emojis"},
+		{"overlapping emojis", func(v map[string]any) {
+			v["like_emojis"] = []string{"👍"}
+			v["dislike_emojis"] = []string{"👎", "👍🏻"}
+		}, "cannot both contain"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := loadConfig(writeConfig(t, t.TempDir(), tc.change))
+			if err == nil {
+				err = cfg.validateGroup()
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+
+	multiPath := writeMultiGroupConfig(t, t.TempDir(), func(v map[string]any) {
+		v["single_bang_ai"] = true
+		v["single_bang_votes"] = true
+		v["same_person_mode"] = "ai"
+		groups := v["groups"].([]map[string]any)
+		groups[1]["single_bang_ai"] = false
+		groups[1]["single_bang_votes"] = false
+		groups[1]["same_person_mode"] = "vote"
+		groups[1]["same_person_agreement_percent"] = 75
+		groups[1]["same_person_hours"] = 12
+		groups[1]["like_emojis"] = []string{"🔥"}
+		groups[1]["who_nominate_delay_seconds"] = 45
+		groups[1]["who_nominate_hours"] = 0
+	})
+	multiCfg, err := loadConfig(multiPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups, _, err := multiCfg.selectGroups("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !groups[0].SingleBangAI || !groups[0].SingleBangVotes || groups[0].SamePersonMode != "ai" {
+		t.Fatalf("group alpha should inherit top-level values: %+v", groups[0])
+	}
+	if groups[1].SingleBangAI || groups[1].SingleBangVotes || groups[1].SamePersonMode != "vote" ||
+		groups[1].SamePersonAgreementPercent != 75 || groups[1].SamePersonHours != 12 ||
+		len(groups[1].LikeEmojis) != 1 || groups[1].LikeEmojis[0] != "🔥" ||
+		groups[1].WhoNominateDelaySeconds != 45 || groups[1].WhoNominateHours != 0 {
+		t.Fatalf("group beta overrides not applied: %+v", groups[1])
 	}
 }

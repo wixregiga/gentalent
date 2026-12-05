@@ -2,8 +2,8 @@
 
 A bot for Google Messages (or Beeper) group chats. Members nominate a "generational talent"
 with a keyword, everyone votes, and a unanimous yes certifies the nominee. Any no denies them
-permanently. It reads and replies through the Beeper Desktop local API, and `!!gt` uses your
-own AI subscriptions (`codex`, then `claude`, then `agy`) to attach three photos.
+permanently. It reads and replies through the Beeper Desktop local API, and `!gt` / `!!gt` use your
+own AI subscriptions (`codex`, then `claude`, then `agy`) to attach three photos (or only `!!gt` when `single_bang_ai` is `false`).
 
 Replies come from the account paired with Beeper, prefixed `@gentalent-bot says:`.
 
@@ -11,17 +11,17 @@ Replies come from the account paired with Beeper, prefixed `@gentalent-bot says:
 
 | Command | Effect |
 |---|---|
-| `!gt Name. Pitch` | Nominate. |
-| `!!gt Name. Pitch` | Nominate with three AI-found photos (see Photos below). Runs AI at most once per nominee. |
-| `!!Y` / `!!N` / `!!C` (or `!!yes`, `!!no`, `!!clear`) | Vote, change your vote, or clear it, until voting locks. |
-| 👍 / 👎 on the nomination announcement | Same as `!!Y` / `!!N`, any skin tone. Switching changes the vote; removing it clears the vote it cast. Silent unless `announce_reaction_votes` is `true` in `config.json`. |
+| `!gt Name. Pitch` / `!!gt Name. Pitch` | Nominate with three AI-found photos (see Photos below) by default (`single_bang_ai: true`; set `false` so only `!!gt` requests photos). Runs AI at most once per nominee. |
+| `!Y` / `!N` / `!C` (and `!!Y` / `!!N` / `!!C`, or `yes` / `no` / `clear`) | Vote, change your vote, or clear it, until voting locks (single-bang enabled by default via `single_bang_votes: true`). |
+| Like / dislike reactions (`👍` / `❤️`, `👎` / `😢` / `😠` / `😡`) | Configurable via `like_emojis` and `dislike_emojis`, any skin tone. Counts on nominations, pending `!gtfix` proposals, pending vote-mode `!gtsame` proposals, and `!gtwho` answers. Switching changes the vote; removing clears it. Silent unless `announce_reaction_votes` is `true`. |
+| `!gtsame 12 34` / `!gtsame First -> Second` | Check whether two nominees are the same person (`same_person_mode`: `ai` default, `vote`, or `off`). Merging keeps the earlier Person's standing and transfers all spellings as permanent aliases. In `vote` mode, answer with `!gtsameyes` / `!gtsameno` or reactions. |
 | `!final` | Nominator only, once voting locks. Otherwise the result posts after one minute. |
 | `!gthelp` or `!!gthelp` | Rules and commands. Never runs AI. |
 | `!gtstatus` | Current nominee, who voted what, and the record. |
 | `!gtlist` / `!gtlist losers` | Certified winners (default) or denied nominees. |
 | `!gtshame [nominee] [reason]` as a reply | Shame the author of that message, quoting it, with a GIF. One shame given per nominee each. |
 | `!gtshame @Name [nominee] [reason]` | The same, by tag. The nominee defaults to the latest one. |
-| `!!gtwho description` | Ask who someone is. AI answers with one public figure, a short blurb and one photo, and says whether they are already in GenTalent. Nothing is nominated; send `!!gt` yourself. Limited per Member by `who_search_daily_limit`. |
+| `!gtwho description` / `!!gtwho description` | Ask who someone is (`!gtwho` enabled when `single_bang_ai: true`). AI answers with one public figure, a short blurb and one photo, and says whether they are already in GenTalent. If the searcher likes the text or photo answer and keeps that same like unchanged for `who_nominate_delay_seconds` (default `30`s) within `who_nominate_hours` (default `24`h), the bot automatically nominates them with AI photos. Limited per Member by `who_search_daily_limit`. |
 | `!gtfeedback idea` / `!gtsuggest idea` | Log an idea for the bot. Read them with `go run ./cmd/gentalent feedback --live`. |
 
 Messages from outside the configured groups and rosters, and edited, deleted or hidden
@@ -65,7 +65,7 @@ ship deploys the branch first and moves `main` to it only once the bot stays up.
 
 A deploy runs the Go tests in a scratch checkout and `doctor --contract` against the real
 Beeper API. It refuses a commit whose startup script does not run `.live/bin/gentalent`. It
-refuses while a `!!gt` photo search or a `!!gtwho` search is running (`gentalent busy` says),
+refuses while a photo search, a who search, or an AI same-person check is running (`gentalent busy` says),
 because a restart would abandon it. It refuses while `.live` has local changes (anything `git -C .live status`
 shows), because a checkout keeps them and the bot would run code no test saw. It backs up
 both databases into `.state/backups/` with `gentalent backup`, pins `.live`, installs the
@@ -90,7 +90,7 @@ not a database viewer on Windows: recent changes sit in `.state/nominations.sqli
 ## Working on it
 
 The bot is the Go program in `cmd/gentalent` (`doc/architecture.md` is the map).
-`go run ./cmd/gentalent` lists its subcommands; `busy` exits non-zero while a photo or who search
+`go run ./cmd/gentalent` lists its subcommands; `busy` exits non-zero while a photo search, who search, or AI same-person check
 is running, `who "description"` runs one who search with your AI subscriptions and prints the
 answer without touching the ballot or the chat, and `backup --live --label NAME` copies both databases into `backups/` beside them.
 The bot keeps two databases per group (`nominations_database` and `messaging_database` in
@@ -108,10 +108,15 @@ group name when no `--group` is given). It also reads `group_open_nomination_lim
 `single_message_nomination_limit` (3), `allow_renomination` (false),
 `allow_name_fixes` (false), `name_fix_agreement_percent` (100, the share of Members whose
 agreement fixes a name), `name_fix_hours` (24, how long a proposed fix waits before it
-lapses), `who_search_daily_limit` (5, the `!!gtwho` searches each Member may start in any
-24 hours; 0 turns them off) and `photo_search_workers` (3, the photo searches it runs at once,
-and separately the who searches); a nomination limit below one, a negative who search limit, a
-percentage outside 1 to 100 or a window under an hour refuses to start. `mise run test` runs the Go suite and the deploy and ship script checks.
+lapses), `same_person_mode` (`"ai"`, `"vote"`, or `"off"`; default `"ai"`),
+`same_person_agreement_percent` (100), `same_person_hours` (24),
+`single_bang_ai` (true), `single_bang_votes` (true),
+`like_emojis` (`["👍", "❤️"]`), `dislike_emojis` (`["👎", "😢", "😠", "😡"]`),
+`who_search_daily_limit` (5, the who searches each Member may start in any
+24 hours; 0 turns them off), `who_nominate_delay_seconds` (30, dwell time on a like before
+a who answer is nominated), `who_nominate_hours` (24; 0 turns off like-to-nominate),
+and `photo_search_workers` (3, the concurrent searches it runs per worker pool); a nomination limit below one, a negative who search limit or delay/window, a
+percentage outside 1 to 100, invalid `same_person_mode`, blank/overlapping reaction emojis, or a window under an hour refuses to start. `mise run test` runs the Go suite and the deploy and ship script checks.
 
 Changes happen in T3 Code worktree threads, each with a pull request, and ship from the main
 checkout with `mise run ship <branch>`, which marks the PR merged. Commits and pushes are scanned for personal data and secrets

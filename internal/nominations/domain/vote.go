@@ -65,8 +65,7 @@ func (g *Group) CastVote(by MemberID, ballots []Ballot, at time.Time) ([]VoteOut
 		outcome.ByCloseSpelling = byCloseSpelling(ballot.Nomination)
 		outcomes = append(outcomes, outcome)
 	}
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -95,8 +94,7 @@ func (g *Group) CountReactions(number NominationNumber, reactions map[MemberID]V
 		}
 		outcomes = append(outcomes, next.vote(i, member.ID, after, at))
 	}
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -166,14 +164,18 @@ func (g *Group) openFor(ref Ref) (int, bool, error) {
 		if !ok {
 			return 0, false, Refusal{Rule: UnknownNomination, Ref: ref}
 		}
+		if g.nominations[i].MergedInto != "" {
+			return 0, false, Refusal{Rule: NominationMerged, Numbers: []NominationNumber{ref.Number}, Ref: Ref{Person: g.canonical(g.nominations[i].Person)}}
+		}
 		if !g.nominations[i].Open() {
 			return 0, false, Refusal{Rule: NominationClosed, Numbers: []NominationNumber{ref.Number}, Ref: ref}
 		}
 		return i, true, nil
 	case ref.Person != "":
-		i, ok := g.openIndexOf(ref.Person)
+		canonical := g.canonical(ref.Person)
+		i, ok := g.openIndexOf(canonical)
 		if !ok {
-			return 0, false, Refusal{Rule: NoOpenNomination, Ref: ref}
+			return 0, false, Refusal{Rule: NoOpenNomination, Ref: Ref{Person: canonical, Spelling: ref.Spelling}}
 		}
 		return i, true, nil
 	case len(ref.Close) > 0:

@@ -54,7 +54,9 @@ func (s *searches[S, R]) find(ctx context.Context, search S) R {
 
 func (s *searches[S, R]) stop(cancel context.CancelFunc) {
 	cancel()
-	s.group.Wait()
+	if s.group != nil {
+		s.group.Wait()
+	}
 }
 
 type photoSearches = searches[chat.PhotoSearch, chat.PhotoResult]

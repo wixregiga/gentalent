@@ -34,17 +34,21 @@ func TestAWhoSearchAnswersBesideTheLaneWithOnePhoto(t *testing.T) {
 	}
 	b.cycle()
 	delivered := b.chat.delivered()
-	answer := delivered[len(delivered)-1]
-	if !strings.Contains(answer.Text, "Ada Lovelace") || !strings.Contains(answer.Text, "Not in GenTalent yet.") {
-		t.Fatalf("the answer names the public figure and where they stand: %q", answer.Text)
+	if len(delivered) < 2 {
+		t.Fatalf("expected text and photo who replies, got %+v", delivered)
 	}
-	if strings.Contains(answer.Text, "example.test") {
-		t.Fatalf("the source link stays out of the reply: %q", answer.Text)
+	answerText := delivered[len(delivered)-2]
+	answerPhoto := delivered[len(delivered)-1]
+	if !strings.Contains(answerText.Text, "Ada Lovelace") || !strings.Contains(answerText.Text, "Not in GenTalent yet.") || answerText.Tag != "who/1" {
+		t.Fatalf("the text answer names the public figure and where they stand: %+v", answerText)
 	}
-	if !strings.Contains(answer.Attachment, filepath.Join("media", "who", "1")) {
-		t.Fatalf("one photo from the search's own folder is attached: %q", answer.Attachment)
+	if strings.Contains(answerText.Text, "example.test") {
+		t.Fatalf("the source link stays out of the reply: %q", answerText.Text)
 	}
-	if photos := b.photoReplies(); photos != 0 {
+	if answerPhoto.Text != "" || !strings.Contains(answerPhoto.Attachment, filepath.Join("media", "who", "1")) || answerPhoto.Tag != "who-photo/1" {
+		t.Fatalf("one photo from the search's own folder is attached separately: %+v", answerPhoto)
+	}
+	if photos := b.photoReplies(); photos != 1 {
 		t.Fatalf("a who search sends no photo strip or extra photos, got %d", photos)
 	}
 	if identified := b.agent.identifications(); identified != 1 {

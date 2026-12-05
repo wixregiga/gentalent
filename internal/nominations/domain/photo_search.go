@@ -1,21 +1,17 @@
 package domain
 
-import (
-	"errors"
-	"fmt"
-)
+import "fmt"
 
 func (g *Group) ClaimPhotoSearches() ([]Nomination, error) {
 	next := g.clone()
 	var claimed []Nomination
 	for i := range next.nominations {
-		if nomination := &next.nominations[i]; nomination.Photos == PhotosRequested {
+		if nomination := &next.nominations[i]; nomination.Photos == PhotosRequested && nomination.MergedInto == "" {
 			nomination.Photos = PhotosSearching
 			claimed = append(claimed, nomination.clone())
 		}
 	}
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -31,8 +27,7 @@ func (g *Group) AttachPhotos(number NominationNumber, strip, exhibit string) (No
 	nomination.Photos = PhotosFound
 	nomination.Strip = strip
 	nomination.exhibit(exhibit)
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return Nomination{}, err
 	}
 	*g = *next
@@ -46,8 +41,7 @@ func (g *Group) FailPhotoSearch(number NominationNumber) (Nomination, error) {
 	}
 	nomination := &next.nominations[i]
 	nomination.Photos = PhotosFailed
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return Nomination{}, err
 	}
 	*g = *next
@@ -63,8 +57,7 @@ func (g *Group) AbandonInterruptedSearches() ([]Nomination, error) {
 			abandoned = append(abandoned, nomination.clone())
 		}
 	}
-	if err := errors.Join(next.EnsureGroupHasAtLeastTwoMembers(), next.EnsureNominationLimitNotLessThanOne(), next.EnsureOneOpenNominationPerPerson(), next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(), next.EnsureNameFixAgreementPercentageWithinRange(), next.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next

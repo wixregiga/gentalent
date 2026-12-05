@@ -22,9 +22,18 @@ const (
 )
 
 func (b *Bot) searchWho(ctx context.Context, from Member, msg Message, match []string) error {
-	description := strings.Join(strings.Fields(match[1]), " ")
+	if !b.config.SingleBangAI && len(match) > 1 && match[1] == "!" {
+		return nil
+	}
+	raw := ""
+	if len(match) > 2 {
+		raw = match[2]
+	} else if len(match) > 1 {
+		raw = match[1]
+	}
+	description := strings.Join(strings.Fields(raw), " ")
 	if description == "" {
-		return b.say(ctx, msg, whoUsage)
+		return b.say(ctx, msg, "Find out who someone is: "+b.config.whoCommand()+" the woman who wrote the first computer program")
 	}
 	if utf8.RuneCountInString(description) > descriptionLimit {
 		return b.say(ctx, msg, fmt.Sprintf("A description can be at most %d characters.", descriptionLimit))
@@ -67,7 +76,7 @@ func (b *Bot) ReceiveWho(ctx context.Context, result WhoResult) error {
 		}
 	}
 	return b.finishWho.Handle(ctx, cmd, present(b, fmt.Sprintf("who/%d", number), nil, func(w wording, search domain.WhoSearch) []port.Reply {
-		return []port.Reply{w.whoAnswer(search)}
+		return w.whoAnswer(search)
 	}))
 }
 
@@ -93,26 +102,33 @@ func (r *Reader) WhoSearchesRunning(ctx context.Context) ([]int, error) {
 	return running, nil
 }
 
-func (w wording) whoAnswer(search domain.WhoSearch) port.Reply {
+func (w wording) whoAnswer(search domain.WhoSearch) []port.Reply {
 	switch search.Status {
 	case domain.WhoNoMatch:
-		return port.Reply{Text: lines(whoAsked(search), "No reliable public match for that description.")}
+		return []port.Reply{{Text: lines(whoAsked(search), "No reliable public match for that description.")}}
 	case domain.WhoFound:
 		figure := search.Figure
 		noPhoto := ""
 		if figure.Photo == "" {
 			noPhoto = "No photo found."
 		}
-		return port.Reply{
-			Text:       lines(whoAsked(search), "Best match: "+literal(figure.Name)+". "+literal(figure.Blurb), w.whoStanding(figure), noPhoto),
-			Attachment: figure.Photo,
+		textReply := port.Reply{
+			Text: lines(whoAsked(search), "Best match: "+literal(figure.Name)+". "+literal(figure.Blurb), w.whoStanding(figure), noPhoto),
+			Tag:  fmt.Sprintf("who/%d", search.Number),
+		}
+		if figure.Photo == "" {
+			return []port.Reply{textReply}
+		}
+		return []port.Reply{
+			textReply,
+			{Attachment: figure.Photo, Tag: fmt.Sprintf("who-photo/%d", search.Number)},
 		}
 	}
-	return port.Reply{Text: lines(whoAsked(search), "I couldn't work out who that is. Try again with more detail.")}
+	return []port.Reply{{Text: lines(whoAsked(search), "I couldn't work out who that is. Try again with more detail.")}}
 }
 
 func (w wording) whoStanding(figure domain.PublicFigure) string {
-	person, ok := w.group.Person(figure.Person)
+	person, ok := w.group.CanonicalPerson(figure.Person)
 	if !ok {
 		return "Not in GenTalent yet."
 	}
@@ -127,14 +143,19 @@ func (w wording) whoStanding(figure domain.PublicFigure) string {
 	return fmt.Sprintf("%s: %s, #%d", in, latest.Status, latest.Number)
 }
 
-func (w wording) latestOf(person domain.PersonID) (domain.Nomination, bool) {
-	nominations := w.group.Nominations()
-	for i := len(nominations) - 1; i >= 0; i-- {
-		if nominations[i].Person == person {
-			return nominations[i], true
+func (w wording) whoNominationReplies(outcomes []domain.WhoNominationOutcome, now time.Time) []port.Reply {
+	var replies []port.Reply
+	for _, outcome := range outcomes {
+		if outcome.Refusal != nil {
+			if text, worded := w.refusal(*outcome.Refusal); worded {
+				replies = append(replies, port.Reply{Text: text})
+			}
+			continue
 		}
+		member, _ := w.bot.member(string(outcome.By))
+		replies = append(replies, w.announcement(outcome.Nomination, member, Message{SentAt: now}, "nominate"))
 	}
-	return domain.Nomination{}, false
+	return replies
 }
 
 func (w wording) whoLimitReached(r domain.Refusal) string {

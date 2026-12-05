@@ -32,11 +32,11 @@ func NewStore(ctx context.Context, db *sql.DB, id domain.GroupID, members []doma
 		case recorded != string(id):
 			return errors.New("the nominations database belongs to another Group; use a separate database")
 		}
-		persons, nominations, shames, nameFixes, whoSearches, err := loadGroupRows(ctx, tx)
+		persons, nominations, shames, nameFixes, whoSearches, sameChecks, err := loadGroupRows(ctx, tx)
 		if err != nil {
 			return err
 		}
-		_, err = domain.NewGroup(id, members, settings, persons, nominations, shames, nameFixes, whoSearches)
+		_, err = domain.NewGroup(id, members, settings, persons, nominations, shames, nameFixes, whoSearches, sameChecks)
 		return err
 	})
 	if err != nil {
@@ -50,11 +50,11 @@ func (s *Store) Apply(ctx context.Context, messageID string, change port.Change)
 		if handled, err := s.claim(ctx, tx, messageID); err != nil || handled {
 			return err
 		}
-		persons, nominations, shames, nameFixes, whoSearches, err := loadGroupRows(ctx, tx)
+		persons, nominations, shames, nameFixes, whoSearches, sameChecks, err := loadGroupRows(ctx, tx)
 		if err != nil {
 			return err
 		}
-		group, err := domain.NewGroup(s.id, s.members, s.settings, persons, nominations, shames, nameFixes, whoSearches)
+		group, err := domain.NewGroup(s.id, s.members, s.settings, persons, nominations, shames, nameFixes, whoSearches, sameChecks)
 		if err != nil {
 			return fmt.Errorf("load the Group: %w", err)
 		}
@@ -62,7 +62,7 @@ func (s *Store) Apply(ctx context.Context, messageID string, change port.Change)
 		if err != nil {
 			return err
 		}
-		if err := saveGroupRows(ctx, tx, persons, nominations, shames, nameFixes, whoSearches, group); err != nil {
+		if err := saveGroupRows(ctx, tx, persons, nominations, shames, nameFixes, whoSearches, sameChecks, group); err != nil {
 			return err
 		}
 		return insertReplies(ctx, tx, replies)
@@ -132,8 +132,8 @@ func (s *Store) inTx(ctx context.Context, work func(*sql.Tx) error) error {
 
 func insertReplies(ctx context.Context, tx *sql.Tx, replies []port.Reply) error {
 	for _, reply := range replies {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO outbox(key, text, attachment, announces) VALUES(?, ?, ?, ?)",
-			reply.Key, reply.Text, reply.Attachment, reply.Announces); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO outbox(key, text, attachment, tag, announces) VALUES(?, ?, ?, ?, ?)",
+			reply.Key, reply.Text, reply.Attachment, reply.Tag, reply.Announces); err != nil {
 			return fmt.Errorf("queue reply %s: %w", reply.Key, err)
 		}
 	}

@@ -61,7 +61,11 @@ func (b *Bot) proposeNameFixes(ctx context.Context, from Member, msg Message, ma
 				continue
 			}
 			fix, _ := w.group.NameFix(attempt.Fix)
-			replies = append(replies, port.Reply{Text: w.nameFixProposed(fix)})
+			tag := ""
+			if fix.Pending() {
+				tag = fmt.Sprintf("fix/%d", fix.Number)
+			}
+			replies = append(replies, port.Reply{Text: w.nameFixProposed(fix), Tag: tag})
 		}
 		return replies
 	}))

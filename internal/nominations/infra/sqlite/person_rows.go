@@ -10,7 +10,7 @@ import (
 )
 
 func loadPersons(ctx context.Context, tx *sql.Tx) ([]domain.Person, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT id, name FROM persons ORDER BY id")
+	rows, err := tx.QueryContext(ctx, "SELECT id, name, COALESCE(merged_into, '') FROM persons ORDER BY id")
 	if err != nil {
 		return nil, fmt.Errorf("load persons: %w", err)
 	}
@@ -19,7 +19,7 @@ func loadPersons(ctx context.Context, tx *sql.Tx) ([]domain.Person, error) {
 	index := map[domain.PersonID]int{}
 	for rows.Next() {
 		var person domain.Person
-		if err := rows.Scan(&person.ID, &person.Name); err != nil {
+		if err := rows.Scan(&person.ID, &person.Name, &person.MergedInto); err != nil {
 			return nil, fmt.Errorf("load persons: %w", err)
 		}
 		index[person.ID] = len(persons)
@@ -53,11 +53,12 @@ func savePersons(ctx context.Context, tx *sql.Tx, before, after []domain.Person)
 	for _, person := range before {
 		was[person.ID] = person
 	}
+	moved := map[domain.Spelling]domain.PersonID{}
 	for _, person := range after {
 		old, existed := was[person.ID]
 		switch {
 		case !existed:
-			if _, err := tx.ExecContext(ctx, "INSERT INTO persons(id, name) VALUES(?, ?)", person.ID, person.Name); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO persons(id, name, merged_into) VALUES(?, ?, NULL)", person.ID, person.Name); err != nil {
 				return fmt.Errorf("save Person %s: %w", person.ID, err)
 			}
 		case old.Name != person.Name:
@@ -67,11 +68,28 @@ func savePersons(ctx context.Context, tx *sql.Tx, before, after []domain.Person)
 		}
 		for _, spelling := range old.Spellings {
 			if !person.SpelledAs(spelling) {
-				return fmt.Errorf("the spelling %q of Person %s cannot be dropped", spelling, person.ID)
+				if person.MergedInto == "" {
+					return fmt.Errorf("the spelling %q of Person %s cannot be dropped", spelling, person.ID)
+				}
+				moved[spelling] = person.ID
+			}
+		}
+	}
+	for _, person := range after {
+		old := was[person.ID]
+		if old.MergedInto != person.MergedInto {
+			if _, err := tx.ExecContext(ctx, "UPDATE persons SET merged_into = ? WHERE id = ?", nullable(string(person.MergedInto)), person.ID); err != nil {
+				return fmt.Errorf("save the merge of Person %s: %w", person.ID, err)
 			}
 		}
 		for _, spelling := range person.Spellings {
 			if slices.Contains(old.Spellings, spelling) {
+				continue
+			}
+			if from, ok := moved[spelling]; ok {
+				if _, err := tx.ExecContext(ctx, "UPDATE aliases SET person_id = ? WHERE alias = ? AND person_id = ?", person.ID, spelling, from); err != nil {
+					return fmt.Errorf("move the spelling %q: %w", spelling, err)
+				}
 				continue
 			}
 			if _, err := tx.ExecContext(ctx, "INSERT INTO aliases(alias, person_id) VALUES(?, ?)", spelling, person.ID); err != nil {

@@ -122,6 +122,7 @@ func runBot(ctx context.Context, call invocation, args []string) error {
 	}
 	photoSlots := make(chan struct{}, cfg.PhotoSearchWorkers)
 	whoSlots := make(chan struct{}, cfg.PhotoSearchWorkers)
+	sameSlots := make(chan struct{}, cfg.PhotoSearchWorkers)
 	previewOut := call.out
 	if !*live && multi {
 		previewOut = &lockedWriter{w: call.out}
@@ -153,7 +154,7 @@ func runBot(ctx context.Context, call invocation, args []string) error {
 		if multi {
 			groupLog = baseLog.With("group", g.Name)
 		}
-		engines = append(engines, newEngineWithSlots(g, databases, on, ai, photoSlots, whoSlots, groupLog))
+		engines = append(engines, newEngineWithWorkerSlots(g, databases, on, ai, photoSlots, whoSlots, sameSlots, groupLog))
 		names = append(names, g.Name)
 	}
 	var checkReplies func(context.Context) (int, []string, error)
@@ -220,5 +221,9 @@ func aiPrograms(cfg config, only string) (aiAgents, error) {
 	if err != nil {
 		return aiAgents{}, fmt.Errorf("ai_providers: %w", err)
 	}
-	return aiAgents{finder: finder, identifier: identifier}, nil
+	sameJudge, err := aicommand.NewSameJudge(providers, programs.SameAgents())
+	if err != nil {
+		return aiAgents{}, fmt.Errorf("ai_providers: %w", err)
+	}
+	return aiAgents{finder: finder, identifier: identifier, sameJudge: sameJudge}, nil
 }

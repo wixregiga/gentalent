@@ -19,10 +19,20 @@ type Group struct {
 	persons     map[PersonID]Person
 	nameFixes   []NameFix
 	whoSearches []WhoSearch
+	sameChecks  []SameCheck
 }
 
 func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Person, nominations []Nomination, shames []Shame,
-	nameFixes []NameFix, whoSearches []WhoSearch) (*Group, error) {
+	nameFixes []NameFix, whoSearches []WhoSearch, sameChecks []SameCheck) (*Group, error) {
+	if settings.SamePersonMode == "" {
+		settings.SamePersonMode = SameModeOff
+	}
+	if settings.SamePersonMode != SameModeOff && settings.SamePersonMode != SameModeAI && settings.SamePersonMode != SameModeVote {
+		return nil, InvalidSamePersonMode{Value: settings.SamePersonMode}
+	}
+	if settings.WhoNominateWindow < 0 {
+		return nil, WhoNominateWindowBelowZero{Value: settings.WhoNominateWindow}
+	}
 	group := &Group{
 		id:          id,
 		members:     roster(members),
@@ -32,6 +42,7 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 		persons:     map[PersonID]Person{},
 		nameFixes:   cloneFixes(nameFixes),
 		whoSearches: slices.Clone(whoSearches),
+		sameChecks:  cloneSameChecks(sameChecks),
 	}
 	named := map[Spelling]PersonID{}
 	for _, person := range persons {
@@ -46,9 +57,27 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 		}
 		group.persons[person.ID] = person.clone()
 	}
+	for _, person := range group.persons {
+		if person.MergedInto != "" {
+			if person.MergedInto == person.ID {
+				return nil, fmt.Errorf("Person %s is merged into themselves", person.ID)
+			}
+			if _, known := group.persons[person.MergedInto]; !known {
+				return nil, fmt.Errorf("Person %s is merged into %s, who is not loaded", person.ID, person.MergedInto)
+			}
+		}
+	}
 	for _, nomination := range group.nominations {
 		if _, known := group.persons[nomination.Person]; !known {
 			return nil, fmt.Errorf("Nomination %d names Person %s, who is not loaded", nomination.Number, nomination.Person)
+		}
+		if nomination.MergedInto != "" {
+			if nomination.MergedInto == nomination.Person {
+				return nil, fmt.Errorf("Nomination %d is merged into its own Person %s", nomination.Number, nomination.Person)
+			}
+			if _, known := group.persons[nomination.MergedInto]; !known {
+				return nil, fmt.Errorf("Nomination %d is merged into Person %s, who is not loaded", nomination.Number, nomination.MergedInto)
+			}
 		}
 	}
 	slices.SortFunc(group.nominations, func(a, b Nomination) int { return int(a.Number - b.Number) })
@@ -59,10 +88,18 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 			}
 		}
 	}
+	for _, check := range group.sameChecks {
+		if _, known := group.persons[check.Original]; !known {
+			return nil, fmt.Errorf("same check %d names original Person %s, who is not loaded", check.Number, check.Original)
+		}
+		if _, known := group.persons[check.Duplicate]; !known {
+			return nil, fmt.Errorf("same check %d names duplicate Person %s, who is not loaded", check.Number, check.Duplicate)
+		}
+	}
 	slices.SortFunc(group.nameFixes, func(a, b NameFix) int { return int(a.Number - b.Number) })
 	slices.SortFunc(group.whoSearches, func(a, b WhoSearch) int { return int(a.Number - b.Number) })
-	if err := errors.Join(group.EnsureGroupHasAtLeastTwoMembers(), group.EnsureNominationLimitNotLessThanOne(), group.EnsureOneOpenNominationPerPerson(), group.EnsureCertifiedByUnanimousYes(),
-		group.EnsureOnePendingNameFixPerPerson(), group.EnsureNameFixAgreementPercentageWithinRange(), group.EnsureNameFixWindowAtLeastOneHour()); err != nil {
+	slices.SortFunc(group.sameChecks, func(a, b SameCheck) int { return int(a.Number - b.Number) })
+	if err := group.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	return group, nil
@@ -71,6 +108,27 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 func (g *Group) Person(id PersonID) (Person, bool) {
 	person, ok := g.persons[id]
 	return person.clone(), ok
+}
+
+func (g *Group) Canonical(id PersonID) PersonID {
+	return g.canonical(id)
+}
+
+func (g *Group) CanonicalPerson(id PersonID) (Person, bool) {
+	return g.Person(g.canonical(id))
+}
+
+func (g *Group) canonical(id PersonID) PersonID {
+	seen := map[PersonID]bool{}
+	for id != "" && !seen[id] {
+		seen[id] = true
+		person, ok := g.persons[id]
+		if !ok || person.MergedInto == "" {
+			return id
+		}
+		id = person.MergedInto
+	}
+	return id
 }
 
 func (g *Group) Persons() []Person {
@@ -234,6 +292,22 @@ func (g *Group) EnsureCertifiedByUnanimousYes() error {
 	return nil
 }
 
+func (g *Group) ensureInvariants() error {
+	return errors.Join(
+		g.EnsureGroupHasAtLeastTwoMembers(),
+		g.EnsureNominationLimitNotLessThanOne(),
+		g.EnsureOneOpenNominationPerPerson(),
+		g.EnsureCertifiedByUnanimousYes(),
+		g.EnsureOnePendingNameFixPerPerson(),
+		g.EnsureNameFixAgreementPercentageWithinRange(),
+		g.EnsureNameFixWindowAtLeastOneHour(),
+		g.EnsureOneActiveSameCheckPerPair(),
+		g.EnsureSamePersonAgreementPercentageWithinRange(),
+		g.EnsureSamePersonWindowAtLeastOneHour(),
+		g.EnsureWhoNominateDelayNotNegative(),
+	)
+}
+
 func (g *Group) clone() *Group {
 	copied := *g
 	copied.nominations = cloneAll(g.nominations)
@@ -244,6 +318,7 @@ func (g *Group) clone() *Group {
 	}
 	copied.nameFixes = cloneFixes(g.nameFixes)
 	copied.whoSearches = slices.Clone(g.whoSearches)
+	copied.sameChecks = cloneSameChecks(g.sameChecks)
 	return &copied
 }
 
@@ -285,8 +360,9 @@ func (g *Group) openOf(member MemberID) []Nomination {
 }
 
 func (g *Group) latestOf(person PersonID) (int, bool) {
+	person = g.canonical(person)
 	for i := len(g.nominations) - 1; i >= 0; i-- {
-		if g.nominations[i].Person == person {
+		if g.nominations[i].Person == person && g.nominations[i].MergedInto == "" {
 			return i, true
 		}
 	}
