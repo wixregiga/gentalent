@@ -80,7 +80,8 @@ func (b *Bot) answerSameCheck(ctx context.Context, from Member, msg Message, mat
 	}
 	cmd := command.AnswerSameCheck{MessageID: msg.ID, By: from.ID, Check: number, Agrees: agrees, At: b.config.Now()}
 	return b.answerSame.Handle(ctx, cmd, present(b, msg.ID, nil, func(w wording, res command.AnswerSameResult) []port.Reply {
-		return []port.Reply{{Text: w.sameAnswered(res.Check, from, res.IgnoredNo)}}
+		check, _ := w.group.SameCheck(res.Check)
+		return []port.Reply{{Text: w.sameAnswered(check, from, res.IgnoredNo)}}
 	}))
 }
 

@@ -286,8 +286,11 @@ func TestSameCheckStoppedWhenAgreementIsOutOfReach(t *testing.T) {
 		t.Fatal(err)
 	}
 	outcomes, err := group.CountSameCheckReactions(check.Number, map[domain.MemberID]domain.Vote{casey.ID: domain.No}, today.Add(time.Minute))
-	if err != nil || len(outcomes) != 1 || outcomes[0].Check.Status != domain.SameStopped {
+	if err != nil || len(outcomes) != 1 || outcomes[0].Status != domain.SameStopped {
 		t.Fatalf("casey reaction No stops 100%% vote check immediately: %+v, %v", outcomes, err)
+	}
+	if got, _ := group.SameCheck(outcomes[0].Check); got.Status != domain.SameStopped {
+		t.Fatalf("expected SameCheck %d to be stopped, got %+v", outcomes[0].Check, got)
 	}
 
 	fourMembers := []domain.MemberID{alex.ID, blair.ID, casey.ID, devon.ID}

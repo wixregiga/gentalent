@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 type ShameID int
 
@@ -46,7 +49,19 @@ func (g *Group) Shame(shame Shame, about Ref) (Shame, error) {
 	shame.Nomination = nomination.Number
 	shame.TargetVote = nomination.Votes[shame.Target]
 	next.shames = append(next.shames, shame)
-	if err := next.ensureInvariants(); err != nil {
+	if err := errors.Join(
+		next.EnsureGroupHasAtLeastTwoMembers(),
+		next.EnsureNominationLimitNotLessThanOne(),
+		next.EnsureOneOpenNominationPerPerson(),
+		next.EnsureCertifiedByUnanimousYes(),
+		next.EnsureOnePendingNameFixPerPerson(),
+		next.EnsureNameFixAgreementPercentageWithinRange(),
+		next.EnsureNameFixWindowAtLeastOneHour(),
+		next.EnsureOneActiveSameCheckPerPair(),
+		next.EnsureSamePersonAgreementPercentageWithinRange(),
+		next.EnsureSamePersonWindowAtLeastOneHour(),
+		next.EnsureWhoNominateDelayNotNegative(),
+	); err != nil {
 		return Shame{}, err
 	}
 	*g = *next

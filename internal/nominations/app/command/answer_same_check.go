@@ -17,7 +17,7 @@ type AnswerSameCheck struct {
 }
 
 type AnswerSameResult struct {
-	Check     domain.SameCheck
+	Check     domain.SameCheckNumber
 	IgnoredNo bool
 }
 
@@ -29,9 +29,9 @@ func (h AnswerSameCheckHandler) Handle(ctx context.Context, cmd AnswerSameCheck,
 	return h.Groups.Apply(ctx, cmd.MessageID, func(group *domain.Group) ([]port.Reply, error) {
 		if cmd.Agrees {
 			check, err := group.AgreeToSameCheck(cmd.By, cmd.Check, cmd.At)
-			return present(group, AnswerSameResult{Check: check}, err)
+			return present(group, AnswerSameResult{Check: check.Number}, err)
 		}
 		check, ignoredNo, err := group.RejectSameCheck(cmd.By, cmd.Check, cmd.At)
-		return present(group, AnswerSameResult{Check: check, IgnoredNo: ignoredNo}, err)
+		return present(group, AnswerSameResult{Check: check.Number, IgnoredNo: ignoredNo}, err)
 	})
 }

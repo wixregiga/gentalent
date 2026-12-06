@@ -17,4 +17,4 @@ expect:
 - kind: violation
   path: internal/nominations/app/command/vote.go
   line: 4
-  message: 'Zone "application" (layer 3) may not import higher layer "driven" (layer 2): import of "gentalent/internal/nominations/infra/sqlite"'
+  message: 'Zone "application" (layer 3) may not import higher layer "outbound" (layer 2): import of "gentalent/internal/nominations/infra/sqlite"'
