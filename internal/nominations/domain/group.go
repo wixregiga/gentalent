@@ -99,7 +99,19 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 	slices.SortFunc(group.nameFixes, func(a, b NameFix) int { return int(a.Number - b.Number) })
 	slices.SortFunc(group.whoSearches, func(a, b WhoSearch) int { return int(a.Number - b.Number) })
 	slices.SortFunc(group.sameChecks, func(a, b SameCheck) int { return int(a.Number - b.Number) })
-	if err := group.ensureInvariants(); err != nil {
+	if err := errors.Join(
+		group.EnsureGroupHasAtLeastTwoMembers(),
+		group.EnsureNominationLimitNotLessThanOne(),
+		group.EnsureOneOpenNominationPerPerson(),
+		group.EnsureCertifiedByUnanimousYes(),
+		group.EnsureOnePendingNameFixPerPerson(),
+		group.EnsureNameFixAgreementPercentageWithinRange(),
+		group.EnsureNameFixWindowAtLeastOneHour(),
+		group.EnsureOneActiveSameCheckPerPair(),
+		group.EnsureSamePersonAgreementPercentageWithinRange(),
+		group.EnsureSamePersonWindowAtLeastOneHour(),
+		group.EnsureWhoNominateDelayNotNegative(),
+	); err != nil {
 		return nil, err
 	}
 	return group, nil
@@ -290,22 +302,6 @@ func (g *Group) EnsureCertifiedByUnanimousYes() error {
 		}
 	}
 	return nil
-}
-
-func (g *Group) ensureInvariants() error {
-	return errors.Join(
-		g.EnsureGroupHasAtLeastTwoMembers(),
-		g.EnsureNominationLimitNotLessThanOne(),
-		g.EnsureOneOpenNominationPerPerson(),
-		g.EnsureCertifiedByUnanimousYes(),
-		g.EnsureOnePendingNameFixPerPerson(),
-		g.EnsureNameFixAgreementPercentageWithinRange(),
-		g.EnsureNameFixWindowAtLeastOneHour(),
-		g.EnsureOneActiveSameCheckPerPair(),
-		g.EnsureSamePersonAgreementPercentageWithinRange(),
-		g.EnsureSamePersonWindowAtLeastOneHour(),
-		g.EnsureWhoNominateDelayNotNegative(),
-	)
 }
 
 func (g *Group) clone() *Group {

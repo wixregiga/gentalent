@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"slices"
 	"time"
 )
@@ -23,7 +24,19 @@ func (g *Group) Finalize(by MemberID, refs []Ref, at time.Time) ([]Nomination, e
 		return nil, err
 	}
 	finalized := next.finalize(chosen, at)
-	if err := next.ensureInvariants(); err != nil {
+	if err := errors.Join(
+		next.EnsureGroupHasAtLeastTwoMembers(),
+		next.EnsureNominationLimitNotLessThanOne(),
+		next.EnsureOneOpenNominationPerPerson(),
+		next.EnsureCertifiedByUnanimousYes(),
+		next.EnsureOnePendingNameFixPerPerson(),
+		next.EnsureNameFixAgreementPercentageWithinRange(),
+		next.EnsureNameFixWindowAtLeastOneHour(),
+		next.EnsureOneActiveSameCheckPerPair(),
+		next.EnsureSamePersonAgreementPercentageWithinRange(),
+		next.EnsureSamePersonWindowAtLeastOneHour(),
+		next.EnsureWhoNominateDelayNotNegative(),
+	); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -39,7 +52,19 @@ func (g *Group) FinalizeDue(now time.Time) ([]Nomination, error) {
 		}
 	}
 	finalized := next.finalize(due, now)
-	if err := next.ensureInvariants(); err != nil {
+	if err := errors.Join(
+		next.EnsureGroupHasAtLeastTwoMembers(),
+		next.EnsureNominationLimitNotLessThanOne(),
+		next.EnsureOneOpenNominationPerPerson(),
+		next.EnsureCertifiedByUnanimousYes(),
+		next.EnsureOnePendingNameFixPerPerson(),
+		next.EnsureNameFixAgreementPercentageWithinRange(),
+		next.EnsureNameFixWindowAtLeastOneHour(),
+		next.EnsureOneActiveSameCheckPerPair(),
+		next.EnsureSamePersonAgreementPercentageWithinRange(),
+		next.EnsureSamePersonWindowAtLeastOneHour(),
+		next.EnsureWhoNominateDelayNotNegative(),
+	); err != nil {
 		return nil, err
 	}
 	*g = *next

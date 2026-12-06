@@ -3,8 +3,8 @@
 # internal/nominations is the nomination process, internal/messaging carries the
 # Group's conversation on whatever platform, internal/ai runs AI agents for the
 # Group. internal/shared has no product meaning. Inside each hexagon: domain,
-# app (commands and queries), port (every interface), infra (driven adapters),
-# delivery (driving adapters). Context code never imports internal/shared;
+# app (commands and queries), port (every interface), infra (outbound adapters),
+# delivery (inbound adapters). Context code never imports internal/shared;
 # only cmd does. doc/architecture.md is the map.
 # Ask before editing: arclint context <path> · arclint rules [selector]
 
@@ -24,12 +24,12 @@ domain:
   file: domain.arclint.yaml
 
 extends:
-  - pattern: arclint/hexagonal@0.1.0
+  - pattern: arclint/hexagonal@0.1.0-beta.3
     bind:
       domain: "internal/*/domain/**"
       application: ["internal/*/app/**", "internal/*/port/**"]
-      driving: "internal/*/delivery/**"
-      driven: "internal/*/infra/**"
+      inbound: "internal/*/delivery/**"
+      outbound: "internal/*/infra/**"
       shared: "internal/shared/**"
       composition: "cmd/**"
 
@@ -65,11 +65,11 @@ zones:
 rules:
   hexagon/dependencies-inward:
     rationale: "Dependencies point from wiring through adapters and use cases to the model."
-    layers: [composition, driving, driven, application, domain, shared]
+    layers: [composition, inbound, outbound, application, domain, shared]
 
   hexagon/no-cycles:
     rationale: "The six parts of the hexagon form no import cycle."
-    acyclic: [composition, driving, driven, application, domain, shared]
+    acyclic: [composition, inbound, outbound, application, domain, shared]
 
   contexts/nominations-alone:
     rationale: "The nomination process imports no other hexagon and no code outside every context (ArcLint's built-in domain_isolation says the same of internal/shared). What it needs from outside is a port that cmd satisfies."
@@ -202,8 +202,8 @@ rules:
       forbid: '\.Exec(Context)?\(|\b(INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b'
 
   concurrency/goroutines-at-the-edge:
-    rationale: "Only cmd and the delivery adapters start goroutines. Models, use cases, ports, driven adapters and shared code are plain blocking calls, so each is tested without timing."
-    on: [domain, application, driven, shared]
+    rationale: "Only cmd and the delivery adapters start goroutines. Models, use cases, ports, outbound adapters and shared code are plain blocking calls, so each is tested without timing."
+    on: [domain, application, outbound, shared]
     files: "internal/**/*.go"
     exclude:
       paths: ["**/*_test.go"]
@@ -240,7 +240,7 @@ rules:
 
   go/concept-named-files:
     rationale: "A file is named for the one concept, command, query or adapter it holds, never for a generic container."
-    on: [domain, application, driving, driven, shared, composition]
+    on: [domain, application, inbound, outbound, shared, composition]
     structure:
       forbid:
         - "**/model.go"
@@ -254,7 +254,7 @@ rules:
 
   go/snake-case-files:
     rationale: "Go file names use snake_case so files are easy to find and scan."
-    on: [domain, application, driving, driven, shared, composition]
+    on: [domain, application, inbound, outbound, shared, composition]
     naming: snake_case
 
   go/no-panic-in-library:

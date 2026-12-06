@@ -74,11 +74,13 @@ func (b *Bot) CountNameFixReactions(ctx context.Context, fix int, byMember map[s
 	return b.fixReactions.Handle(ctx, cmd, present(b, key, nil, func(w wording, outcomes []domain.NameFixReactionOutcome) []port.Reply {
 		var replies []port.Reply
 		for _, outcome := range outcomes {
-			if outcome.Fix.Pending() && !b.config.AnnounceReactionVotes {
+			if outcome.Status == domain.NameFixPending && !b.config.AnnounceReactionVotes {
 				continue
 			}
 			member, _ := b.member(string(outcome.Member))
-			replies = append(replies, port.Reply{Text: w.nameFixAnswered(outcome.Fix, member)})
+			fix, _ := w.group.NameFix(outcome.Fix)
+			fix.Status = outcome.Status
+			replies = append(replies, port.Reply{Text: w.nameFixAnswered(fix, member)})
 		}
 		return replies
 	}))
@@ -92,11 +94,13 @@ func (b *Bot) CountSameCheckReactions(ctx context.Context, check int, byMember m
 	return b.sameReactions.Handle(ctx, cmd, present(b, key, nil, func(w wording, outcomes []domain.SameReactionOutcome) []port.Reply {
 		var replies []port.Reply
 		for _, outcome := range outcomes {
-			if outcome.Check.Pending() && !b.config.AnnounceReactionVotes {
+			if outcome.Status == domain.SamePending && !b.config.AnnounceReactionVotes {
 				continue
 			}
 			member, _ := b.member(string(outcome.Member))
-			replies = append(replies, port.Reply{Text: w.sameAnswered(outcome.Check, member, outcome.IgnoredNo)})
+			check, _ := w.group.SameCheck(outcome.Check)
+			check.Status = outcome.Status
+			replies = append(replies, port.Reply{Text: w.sameAnswered(check, member, outcome.IgnoredNo)})
 		}
 		return replies
 	}))
