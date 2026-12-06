@@ -427,4 +427,11 @@ else
   echo "ok   run-beeper.sh attaches without launching duplicate when Beeper is already running"
 fi
 
+beeper_block="$(awk '/^\[daemons\.beeper\]/{flag=1;next}/^\[/{flag=0}flag' "$source_root/mise.toml")"
+if grep -q '^[[:space:]]*ready_port[[:space:]]*=' <<<"$beeper_block" || ! grep -q '^[[:space:]]*ready_cmd[[:space:]]*=' <<<"$beeper_block"; then
+  fail "mise.toml [daemons.beeper] must rely on ready_cmd without ready_port so run-beeper.sh can attach externally"
+else
+  echo "ok   mise.toml [daemons.beeper] uses ready_cmd without ready_port for external attach"
+fi
+
 exit "$failures"
