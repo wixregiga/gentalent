@@ -58,13 +58,15 @@ Two `mise` daemons start at boot (`mise.toml`): `beeper` (the Linux Beeper Deskt
 The bot runs the commit pinned in `.live/`, a git worktree, as `.live/bin/gentalent`.
 **Editing files does not change the live bot.** Only a deploy does:
 
-    mise run ship <branch>           # push the branch and its PR, deploy it, then move and push main
-    mise run deploy                  # deploy main
-    mise run deploy <commit>         # roll back to an earlier commit on main
-    mise run deploy -- --check <ref> # run every check on any commit, change nothing
+    git justmerged && mise run deploy # pull main after merging a PR and deploy HEAD
+    mise run deploy                   # idempotent deploy of main (no-op if .live is already at HEAD)
+    mise run deploy <commit>          # deploy or roll back to an earlier commit on main
+    mise run deploy -- --check <ref>  # run every check on any commit, change nothing
+    mise run ship <branch>            # alternative all-in-one push + PR + deploy + fast-forward ship
 
-All of these run from the main checkout only. A plain deploy takes only commits on `main`;
-ship deploys the branch first and moves `main` to it only once the bot stays up.
+All of these run from the main checkout only. Merge PRs normally on GitHub; T3 Code's settle
+action automatically runs `cd ~/ai/gentalent && git justmerged && mise run deploy` afterward
+(`mise run deploy` skips work in seconds if `.live` is already on the current `main`).
 
 A deploy runs the Go tests in a scratch checkout and `doctor --contract` against the real
 Beeper API. It refuses a commit whose startup script does not run `.live/bin/gentalent`. It
