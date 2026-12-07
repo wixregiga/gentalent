@@ -42,6 +42,7 @@ var subcommands = []subcommand{
 	{"resolve-send", "Record a checked outcome for an uncertain or failed reply.", resolveSend},
 	{"busy", "Exit non-zero while a photo or who search is running (read-only; the deploy uses it).", busy},
 	{"backup", "Copy each existing database into backups/ beside it (safe while running; the deploy uses it).", backup},
+	{"restore", "Put back the latest backup with a label while the bot is stopped (the deploy's rollback uses it).", restore},
 	{"generate-media", "Run the subscription-only multi-model photo strip builder.", generateMedia},
 	{"who", "Run one who search with the subscription AI programs and print its answer (no ballot, no chat).", whoSearch},
 }

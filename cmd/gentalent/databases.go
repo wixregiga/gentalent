@@ -73,6 +73,9 @@ func openWorker(ctx context.Context, cfg groupConfig, live bool, now func() time
 		}
 		w.closers = append(w.closers, lock.Close)
 	}
+	if err := checkNoPendingRestore(paths.nominations); err != nil {
+		return nil, err
+	}
 	binding := worker.Binding(cfg.group())
 
 	messaging, err := sqlitedb.Open(ctx, paths.messaging, sqlitedb.ReadWrite)

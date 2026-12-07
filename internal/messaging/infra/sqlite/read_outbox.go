@@ -19,6 +19,25 @@ func (s *Store) TaggedMessage(ctx context.Context, tag string) (string, error) {
 	return id, err
 }
 
+func (s *Store) AttemptedOutboxKeys(ctx context.Context) (map[string]struct{}, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT key FROM outbox WHERE status IN ('sending','pending','sent','uncertain','failed')
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	keys := map[string]struct{}{}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		keys[key] = struct{}{}
+	}
+	return keys, rows.Err()
+}
+
 func (s *Store) RecentSent(ctx context.Context, limit int) ([]domain.Reply, error) {
 	return s.replies(ctx, "SELECT "+replyColumns+" FROM outbox WHERE status='sent' AND final_id<>'' ORDER BY rowid DESC LIMIT ?", limit)
 }

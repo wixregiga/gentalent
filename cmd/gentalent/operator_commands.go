@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +15,7 @@ import (
 	mdomain "gentalent/internal/messaging/domain"
 	"gentalent/internal/messaging/infra/beeper"
 	mfiles "gentalent/internal/messaging/infra/files"
+	"gentalent/internal/messaging/infra/worker"
 	"gentalent/internal/shared/sqlitedb"
 )
 
@@ -137,24 +140,78 @@ func readPlatformStatus(ctx context.Context, cfg config) (*platformStatusJSON, e
 	return out, nil
 }
 
+var afterStatusReadHook func()
+
 func readGroupStatus(ctx context.Context, g groupConfig, live bool) (statusJSON, error) {
-	nominations, closeNominations, err := openNominationsReader(ctx, g, live)
+	report, retry, err := readGroupStatusOnce(ctx, g, live)
 	if err != nil {
 		return statusJSON{}, err
 	}
-	defer closeNominations.close()
-	replies, closeMessaging, err := openMessaging(ctx, g.databases(live).messaging, sqlitedb.ReadOnly)
+	if !retry {
+		return report, nil
+	}
+	report, retry, err = readGroupStatusOnce(ctx, g, live)
 	if err != nil {
 		return statusJSON{}, err
+	}
+	if retry {
+		return statusJSON{}, fmt.Errorf("a GenTalent backup or restore modified %s while reading status; retry", filepath.Base(g.databases(live).nominations))
+	}
+	return report, nil
+}
+
+func readGroupStatusOnce(ctx context.Context, g groupConfig, live bool) (statusJSON, bool, error) {
+	paths := g.databases(live)
+	if err := checkNoPendingRestore(paths.nominations); err != nil {
+		return statusJSON{}, false, err
+	}
+	unlocked := make([]string, 0, 2)
+	for _, path := range []string{paths.nominations, paths.messaging} {
+		lock, err := worker.LockDatabaseReader(path)
+		if err != nil {
+			return statusJSON{}, false, err
+		}
+		if lock == nil {
+			unlocked = append(unlocked, path)
+			continue
+		}
+		defer lock.Close()
+	}
+	if err := checkNoPendingRestore(paths.nominations); err != nil {
+		return statusJSON{}, false, err
+	}
+	nominations, closeNominations, err := openNominationsReader(ctx, g, live)
+	if err != nil {
+		return statusJSON{}, false, err
+	}
+	defer closeNominations.close()
+	replies, closeMessaging, err := openMessaging(ctx, paths.messaging, sqlitedb.ReadOnly)
+	if err != nil {
+		return statusJSON{}, false, err
 	}
 	defer closeMessaging.close()
 	every, err := nominations.Nominations(ctx)
 	if err != nil {
-		return statusJSON{}, err
+		return statusJSON{}, false, err
 	}
 	outbox, err := replies.UncertainReplies(ctx)
 	if err != nil {
-		return statusJSON{}, err
+		return statusJSON{}, false, err
+	}
+	if afterStatusReadHook != nil {
+		afterStatusReadHook()
+	}
+	if len(unlocked) > 0 {
+		if err := checkNoPendingRestore(paths.nominations); err != nil {
+			return statusJSON{}, false, err
+		}
+		for _, path := range unlocked {
+			if _, err := os.Stat(path + ".writers.lock"); err == nil {
+				return statusJSON{}, true, nil
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return statusJSON{}, false, err
+			}
+		}
 	}
 	report := statusJSON{Nominations: make([]nominationJSON, len(every)), Counts: outbox.Counts, Attention: make([]attentionJSON, len(outbox.Attention))}
 	for i, nomination := range every {
@@ -163,7 +220,7 @@ func readGroupStatus(ctx context.Context, g groupConfig, live bool) (statusJSON,
 	for i, reply := range outbox.Attention {
 		report.Attention[i] = attentionJSON{ID: reply.Key, Status: reply.State, Kind: reply.Kind, Tag: reply.Tag, Text: reply.Text}
 	}
-	return report, nil
+	return report, false, nil
 }
 
 func feedback(ctx context.Context, call invocation, args []string) error {
@@ -307,7 +364,16 @@ func resolveSend(ctx context.Context, call invocation, args []string) error {
 		return usageError{errors.New("resolve-send requires --group when multiple groups are configured")}
 	}
 	g := groups[0]
-	store, closers, err := openMessaging(ctx, g.databases(*live).messaging, sqlitedb.ReadWrite)
+	paths := g.databases(*live)
+	writerLock, err := worker.LockDatabaseWriter(paths.messaging)
+	if err != nil {
+		return err
+	}
+	defer writerLock.Close()
+	if err := checkNoPendingRestore(paths.nominations); err != nil {
+		return err
+	}
+	store, closers, err := openMessaging(ctx, paths.messaging, sqlitedb.ReadWrite)
 	if err != nil {
 		return err
 	}
