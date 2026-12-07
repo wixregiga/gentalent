@@ -502,4 +502,16 @@ expect "a ship deploy pins a branch commit that fast-forwards main" 0 "$ahead" "
 expect_binary "a ship deploy installs the branch commit's tested binary" fourth
 [[ "$(git rev-parse main)" == "$third" ]] || fail "the deploy moved main; only ship may, after the deploy succeeds"
 
+rm -f .state/backups.log
+live_at "$third"
+run_deploy
+expect "default deploy is idempotent when .live is already running main" 0 "$third" "Live bot already running ${third:0:7}"
+expect_backups "idempotent default deploy takes no backup" ""
+
+live_at "$second"
+run_deploy
+expect "default deploy advances .live when main moved ahead" 0 "$third" "Live bot running"
+expect_binary "default deploy installs main's tested binary" third
+rm -f .state/backups.log
+
 exit "$failures"

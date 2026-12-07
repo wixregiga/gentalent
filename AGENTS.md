@@ -17,23 +17,22 @@ Editing files anywhere never changes the live bot; only a deploy does.
 ## Workflow
 
 1. Work and commit in the thread's worktree, branched from `main`. `mise run test` runs the
-   Go suite and the deploy and ship script checks and needs no config or network.
-2. Once the branch has commits, push it, open a pull request against `main`, and link the PR
-   to the thread (T3's `link_pull_request`). The PR is how the owner follows each thread;
-   push again after every later commit so the PR shows what will ship.
-3. From the main checkout: `mise run ship <branch>`. In order, it catches `main` up with
-   GitHub's `main`, pushes the branch, opens its PR if it has none, then deploys the branch's
-   commit: tests it in a scratch checkout, runs `doctor --contract` against the real Beeper
-   API, refuses while the bot is mid-operation, backs up the ballot, pins `.live`, restarts
-   only the bot, and rolls back if it does not stay up. Only after the bot stays up does it
-   fast-forward `main` and push it, which marks the PR merged. A failed deploy leaves `main`
-   and the PR as they were. Shipping changes what friends see in the chat: do it only when
-   the owner asks.
-4. `mise run deploy -- --check <commit>` runs every check without changing anything.
+   Go suite and the deploy, ship, and platform-update script checks and needs no config or network.
+2. Push the branch, open a pull request against `main`, and link the PR to the thread
+   (`link_pull_request`). Push again after every later commit so the PR shows the latest head.
+3. Merge approved PRs on GitHub as usual. When the thread settles after merge, T3 Code's
+   `runOnSettle` action (`deploy-after-merge`) automatically runs
+   `cd ~/ai/gentalent && git justmerged && mise run deploy` to pull `main` and deploy: tests it
+   in a scratch checkout, runs `doctor --contract` against the real Beeper API, refuses while the
+   bot is mid-operation, backs up the ballot, pins `.live`, restarts only the bot, and rolls back
+   (including paired schema rollback) if it does not stay up.
+4. `mise run deploy` (from `~/ai/gentalent`) is idempotent when `.live` is already running `main`;
+   `mise run deploy <commit>` deploys or rolls back to a specific commit on `main`;
+   `mise run deploy -- --check <ref>` runs every check without changing anything.
+   (`mise run ship <branch>` remains available for CLI-only releases without the GitHub UI.)
 
-Branches ship by fast-forward, so rebase onto `main` before shipping if `main` moved. Merge
-PRs only by shipping, never with GitHub's merge button: a merge there is not deployed, and
-its new commit leaves every open branch behind `main`.
+Rebase open branches onto `main` if `main` moved. Deploying changes what friends see in the
+chat: deploy only when merging/releasing approved work or when the owner asks.
 
 ## Never
 

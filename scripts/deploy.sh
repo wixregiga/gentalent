@@ -22,6 +22,7 @@ case "${1:-}" in
   --check) check_only=1; shift ;;
   --ship) shipping=1; shift ;;
 esac
+explicit_target="${1:-}"
 
 # Resolve the tools here, at the trusted repo root, so nothing depends on how mise treats the
 # mise.toml inside a scratch checkout or .live.
@@ -30,6 +31,16 @@ if ! jq="$(command -v jq)"; then
   echo "jq is missing, so the deploy cannot tell whether the bot stays up. Run mise install." >&2
   exit 1
 fi
+
+query_daemon_pid() {
+  local raw pid
+  raw="$(mise daemons status --json 9>&- 2>/dev/null)" || return 1
+  pid="$(printf '%s\n' "$raw" | "$jq" -r '
+    select(.name == "gentalent" and .status == "running")
+    | if (.pid | (type == "number" or (type == "string" and length > 0))) then (.pid | tostring) else error("running daemon missing pid") end
+  ' 2>/dev/null)" || return 1
+  printf '%s' "$pid"
+}
 
 target="$(git rev-parse --verify "${1:-HEAD}^{commit}" 9>&-)"
 echo "Target: $(git log -1 --format='%h %s' "$target" 9>&-)"
@@ -49,6 +60,25 @@ fi
 if ! git show "$target:scripts/run-gentalent-live.sh" 9>&- 2>/dev/null | grep -q 'bin/gentalent' 9>&-; then
   echo "${target:0:7} does not start .live/bin/gentalent, the binary the deploy tests and installs." >&2
   exit 1
+fi
+
+lock_acquired=""
+if [[ -z "$check_only" && -z "$shipping" && -z "$explicit_target" ]]; then
+  mkdir -p "$root/.state" 9>&-
+  exec 9>"$root/.state/.deploy.lock"
+  if ! flock -n 9; then
+    echo "Another deploy is already in progress." >&2
+    exit 1
+  fi
+  lock_acquired=1
+  if [[ -e .live && "$(git -C .live rev-parse --show-toplevel 9>&- 2>/dev/null)" == "$root/.live" \
+    && -z "$(git -C .live status --porcelain --untracked-files=all 9>&-)" \
+    && "$(git -C .live rev-parse HEAD 9>&- 2>/dev/null || true)" == "$target" \
+    && -x .live/bin/gentalent ]] \
+    && pid="$(query_daemon_pid 2>/dev/null)" && [[ -n "$pid" ]]; then
+    echo "Live bot already running ${target:0:7} (pid $pid); nothing to deploy."
+    exit 0
+  fi
 fi
 
 scratch="$(mktemp -d 9>&-)"
@@ -71,7 +101,7 @@ echo "Tests passed."
 
 ship_locked="${GENTALENT_SHIP_LOCK:-}"
 unset GENTALENT_SHIP_LOCK
-if [[ -z "$check_only" ]]; then
+if [[ -z "$check_only" && -z "$lock_acquired" ]]; then
   mkdir -p "$root/.state" 9>&-
   if [[ -n "$shipping" && -n "$ship_locked" ]]; then
     if ! (: >&9) 2>/dev/null || (exec 8>"$root/.state/.deploy.lock" && flock -n 8); then
@@ -116,16 +146,6 @@ if [[ -n "$check_only" ]]; then
   echo "Check only: would pin .live ${previous:+from ${previous:0:7} }to ${target:0:7} and restart."
   exit 0
 fi
-
-query_daemon_pid() {
-  local raw pid
-  raw="$(mise daemons status --json 9>&- 2>/dev/null)" || return 1
-  pid="$(printf '%s\n' "$raw" | "$jq" -r '
-    select(.name == "gentalent" and .status == "running")
-    | if (.pid | (type == "number" or (type == "string" and length > 0))) then (.pid | tostring) else error("running daemon missing pid") end
-  ' 2>/dev/null)" || return 1
-  printf '%s' "$pid"
-}
 
 # pin COMMIT [BINARY]: check out COMMIT in .live and install BINARY, the bot built and tested
 # from that commit, as .live/bin/gentalent. Never build in .live: it may hold ignored files.
