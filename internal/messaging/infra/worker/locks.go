@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -11,6 +12,18 @@ import (
 
 func LockDatabase(path string) (*os.File, error) {
 	return lock(path+".lock", "another GenTalent operation is using this database")
+}
+
+func LockDatabaseWriter(path string) (*os.File, error) {
+	return lockMode(path+".writers.lock", syscall.LOCK_SH|syscall.LOCK_NB, "a GenTalent backup or restore is modifying this database")
+}
+
+func LockDatabaseReader(path string) (*os.File, error) {
+	return lockExistingReadOnly(path+".writers.lock", syscall.LOCK_SH|syscall.LOCK_NB, "a GenTalent backup or restore is modifying this database")
+}
+
+func LockDatabaseExclusive(path string) (*os.File, error) {
+	return lockMode(path+".writers.lock", syscall.LOCK_EX|syscall.LOCK_NB, "another GenTalent writer is modifying this database")
 }
 
 func LockLiveGroup(binding string) (*os.File, error) {
@@ -35,6 +48,10 @@ func DryRunDatabase(path string) string {
 }
 
 func lock(path, busy string) (*os.File, error) {
+	return lockMode(path, syscall.LOCK_EX|syscall.LOCK_NB, busy)
+}
+
+func lockMode(path string, how int, busy string) (*os.File, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		return nil, fmt.Errorf("create lock directory: %w", err)
 	}
@@ -42,7 +59,25 @@ func lock(path, busy string) (*os.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open worker lock: %w", err)
 	}
-	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := syscall.Flock(int(file.Fd()), how); err != nil {
+		file.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			return nil, errors.New(busy)
+		}
+		return nil, fmt.Errorf("take worker lock: %w", err)
+	}
+	return file, nil
+}
+
+func lockExistingReadOnly(path string, how int, busy string) (*os.File, error) {
+	file, err := os.OpenFile(path, os.O_RDONLY, 0)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open worker lock: %w", err)
+	}
+	if err := syscall.Flock(int(file.Fd()), how); err != nil {
 		file.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
 			return nil, errors.New(busy)

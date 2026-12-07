@@ -46,6 +46,15 @@ mkdir -p scripts
 cp "$source_root/scripts/ship.sh" scripts/ship.sh
 cat >scripts/deploy.sh <<'STUB'
 #!/usr/bin/env bash
+if ! (: >&9) 2>/dev/null; then
+  echo "ship did not pass deploy lock fd 9 to deploy.sh" >&2
+  exit 1
+fi
+if (exec 8>.state/.deploy.lock && flock -n 8); then
+  echo "ship did not hold .deploy.lock during deploy" >&2
+  exit 1
+fi
+exec 9>&-
 echo "$* main=$(git rev-parse main)" >>.state/deploys.log
 [[ -e .state/deploy-fails ]] && { echo "Live bot did not stay up." >&2; exit 1; }
 echo "Live bot running $2."
@@ -99,6 +108,13 @@ run_ship
 check "ship needs a branch" 1 "usage: mise run ship <branch>" true
 
 commit_on feature main
+exec 8>.state/.deploy.lock
+flock -n 8 || fail "test setup failed to acquire .deploy.lock"
+run_ship feature
+exec 8>&-
+check "concurrent ship is refused while deploy lock is held" 1 "Another deploy or ship is already in progress" not_on_origin feature
+[[ ! -e .state/deploys.log ]] || fail "locked concurrent ship must not run deploy"
+
 printf 'edited\n' >>.gitignore
 run_ship feature
 check "uncommitted changes in the main checkout are refused before anything moves" 1 "uncommitted changes" not_on_origin feature
