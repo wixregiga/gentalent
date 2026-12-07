@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"gentalent/internal/nominations/domain"
@@ -64,7 +65,199 @@ func (r Reader) Standing(ctx context.Context) (port.Standing, error) {
 	if standing.WatchableWho, err = r.watchableWho(ctx); err != nil {
 		return port.Standing{}, err
 	}
+	name, err := r.canonicalNames(ctx)
+	if err != nil {
+		return port.Standing{}, err
+	}
+	hasAwardShows, err := r.hasTable(ctx, "award_shows")
+	if err != nil {
+		return port.Standing{}, err
+	}
+	if !hasAwardShows {
+		return standing, nil
+	}
+	if standing.ActiveAwardShow, standing.OpenFaceOff, err = r.activeAwardShow(ctx, name); err != nil {
+		return port.Standing{}, err
+	}
+	if standing.ChampionMediaCreating, err = r.championMediaWithStatus(ctx, domain.ChampionMediaCreating); err != nil {
+		return port.Standing{}, err
+	}
+	if standing.ChampionMediaRequested, err = r.championMediaWithStatus(ctx, domain.ChampionMediaRequested); err != nil {
+		return port.Standing{}, err
+	}
+	if err := r.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM award_shows)").Scan(&standing.HasAwardShowHistory); err != nil {
+		return port.Standing{}, fmt.Errorf("read whether any AwardShow was held: %w", err)
+	}
+	if standing.ChampionCounts, standing.RecentChampions, err = r.champions(ctx, name); err != nil {
+		return port.Standing{}, err
+	}
+	if standing.CompletedPeriods, err = r.periods(ctx, "status = 'completed'"); err != nil {
+		return port.Standing{}, err
+	}
+	if standing.SettledPeriods, err = r.periods(ctx, "status IN ('completed', 'cancelled')"); err != nil {
+		return port.Standing{}, err
+	}
 	return standing, nil
+}
+
+func (r Reader) canonicalNames(ctx context.Context) (func(domain.PersonID) string, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT id, name, COALESCE(merged_into, '') FROM persons")
+	if err != nil {
+		return nil, fmt.Errorf("read Persons: %w", err)
+	}
+	defer rows.Close()
+	persons := map[domain.PersonID]domain.Person{}
+	for rows.Next() {
+		var person domain.Person
+		if err := rows.Scan(&person.ID, &person.Name, &person.MergedInto); err != nil {
+			return nil, fmt.Errorf("read Persons: %w", err)
+		}
+		persons[person.ID] = person
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read Persons: %w", err)
+	}
+	return func(id domain.PersonID) string {
+		seen := map[domain.PersonID]bool{}
+		for id != "" && !seen[id] {
+			seen[id] = true
+			person, ok := persons[id]
+			if !ok {
+				return ""
+			}
+			if person.MergedInto == "" {
+				return person.Name
+			}
+			id = person.MergedInto
+		}
+		return persons[id].Name
+	}, nil
+}
+
+func (r Reader) activeAwardShow(ctx context.Context, name func(domain.PersonID) string) (*port.AwardShowView, *port.FaceOffView, error) {
+	var show port.AwardShowView
+	switch err := r.db.QueryRowContext(ctx, "SELECT number, kind, period, pacing FROM award_shows WHERE status = 'active'").
+		Scan(&show.Number, &show.Kind, &show.Period, &show.Pacing); {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil, nil
+	case err != nil:
+		return nil, nil, fmt.Errorf("read the active AwardShow: %w", err)
+	}
+	if err := r.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM face_offs WHERE show_number = ? AND status IN ('waiting', 'open')",
+		show.Number).Scan(&show.RemainingFaceOffs); err != nil {
+		return nil, nil, fmt.Errorf("count the remaining face-offs of AwardShow %d: %w", show.Number, err)
+	}
+	open, err := r.openFaceOff(ctx, show.Number, name)
+	if err != nil || open != nil {
+		return &show, open, err
+	}
+	var scheduledAt string
+	switch err := r.db.QueryRowContext(ctx, `SELECT scheduled_at FROM face_offs WHERE show_number = ? AND status = 'waiting'
+		AND COALESCE(first_person, '') <> '' AND COALESCE(second_person, '') <> '' ORDER BY round, slot, number LIMIT 1`,
+		show.Number).Scan(&scheduledAt); {
+	case errors.Is(err, sql.ErrNoRows):
+		return &show, nil, nil
+	case err != nil:
+		return nil, nil, fmt.Errorf("read the next face-off of AwardShow %d: %w", show.Number, err)
+	}
+	show.WaitingToOpen = true
+	if show.NextScheduledAt, err = parseTime(scheduledAt); err != nil {
+		return nil, nil, err
+	}
+	return &show, nil, nil
+}
+
+func (r Reader) openFaceOff(ctx context.Context, show domain.AwardShowNumber, name func(domain.PersonID) string) (*port.FaceOffView, error) {
+	view := port.FaceOffView{Show: show, Votes: map[domain.MemberID]domain.FaceOffChoice{}}
+	var first, second domain.PersonID
+	var openedAt, allVotedAt string
+	switch err := r.db.QueryRowContext(ctx, `SELECT number, round, COALESCE(first_person, ''), COALESCE(second_person, ''),
+		opened_at, all_voted_at FROM face_offs WHERE show_number = ? AND status = 'open'`, show).
+		Scan(&view.Number, &view.Round, &first, &second, &openedAt, &allVotedAt); {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("read the open face-off of AwardShow %d: %w", show, err)
+	}
+	view.FirstName, view.SecondName = name(first), name(second)
+	if err := parseTimeColumns(timeColumn{openedAt, &view.OpenedAt}, timeColumn{allVotedAt, &view.AllVotedAt}); err != nil {
+		return nil, err
+	}
+	rows, err := r.db.QueryContext(ctx, "SELECT member, choice FROM face_off_votes WHERE number = ?", view.Number)
+	if err != nil {
+		return nil, fmt.Errorf("read face-off votes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var member domain.MemberID
+		var choice domain.FaceOffChoice
+		if err := rows.Scan(&member, &choice); err != nil {
+			return nil, fmt.Errorf("read face-off votes: %w", err)
+		}
+		view.Votes[member] = choice
+	}
+	return &view, rows.Err()
+}
+
+func (r Reader) championMediaWithStatus(ctx context.Context, status domain.ChampionMediaStatus) ([]domain.AwardShowNumber, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT number FROM award_shows WHERE champion_media = ? ORDER BY number", status)
+	if err != nil {
+		return nil, fmt.Errorf("read %s champion media: %w", status, err)
+	}
+	defer rows.Close()
+	var shows []domain.AwardShowNumber
+	for rows.Next() {
+		var number domain.AwardShowNumber
+		if err := rows.Scan(&number); err != nil {
+			return nil, fmt.Errorf("read %s champion media: %w", status, err)
+		}
+		shows = append(shows, number)
+	}
+	return shows, rows.Err()
+}
+
+func (r Reader) champions(ctx context.Context, name func(domain.PersonID) string) (map[string]int, []port.ChampionView, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT number, kind, period, COALESCE(champion, ''), ended_at FROM award_shows
+		WHERE status = 'completed' ORDER BY number DESC`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("read champions: %w", err)
+	}
+	defer rows.Close()
+	counts := map[string]int{}
+	var recent []port.ChampionView
+	for rows.Next() {
+		var view port.ChampionView
+		var champion domain.PersonID
+		var endedAt string
+		if err := rows.Scan(&view.Show, &view.Kind, &view.Period, &champion, &endedAt); err != nil {
+			return nil, nil, fmt.Errorf("read champions: %w", err)
+		}
+		if view.EndedAt, err = parseTime(endedAt); err != nil {
+			return nil, nil, err
+		}
+		view.PersonName = name(champion)
+		counts[view.PersonName]++
+		recent = append(recent, view)
+	}
+	return counts, recent, rows.Err()
+}
+
+func (r Reader) periods(ctx context.Context, ended string) ([]port.PeriodKey, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT kind, period FROM award_shows
+		WHERE `+ended+` AND kind IN ('monthly', 'yearly') ORDER BY kind, period`)
+	if err != nil {
+		return nil, fmt.Errorf("read ended award show periods: %w", err)
+	}
+	defer rows.Close()
+	var periods []port.PeriodKey
+	for rows.Next() {
+		var period port.PeriodKey
+		if err := rows.Scan(&period.Kind, &period.Period); err != nil {
+			return nil, fmt.Errorf("read ended award show periods: %w", err)
+		}
+		periods = append(periods, period)
+	}
+	return periods, rows.Err()
 }
 
 func (r Reader) sameChecksWithStatus(ctx context.Context, status domain.SameCheckStatus) ([]domain.SameCheckNumber, error) {
@@ -205,4 +398,12 @@ func (r Reader) names(ctx context.Context, status domain.CertificationStatus) ([
 		names = append(names, name)
 	}
 	return names, rows.Err()
+}
+
+func (r Reader) hasTable(ctx context.Context, table string) (bool, error) {
+	var exists bool
+	if err := r.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?)", table).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check whether table %s exists: %w", table, err)
+	}
+	return exists, nil
 }

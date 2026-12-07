@@ -50,6 +50,15 @@ type config struct {
 	SamePersonHours              int                   `json:"same_person_hours"`
 	WhoNominateDelaySeconds      int                   `json:"who_nominate_delay_seconds"`
 	WhoNominateHours             int                   `json:"who_nominate_hours"`
+	Timezone                     string                `json:"timezone"`
+	AwardsAutoMonthly            bool                  `json:"awards_auto_monthly"`
+	AwardsAutoYearly             bool                  `json:"awards_auto_yearly"`
+	AwardsPacing                 string                `json:"awards_pacing"`
+	AwardsPacingDays             int                   `json:"awards_pacing_days"`
+	AwardsFaceOffHours           int                   `json:"awards_face_off_hours"`
+	AwardsTiebreak               string                `json:"awards_tiebreak"`
+	AwardsChoiceEmojis           []string              `json:"awards_choice_emojis"`
+	AwardsChampionMediaMode      string                `json:"awards_champion_media_mode"`
 	folder                       string
 }
 
@@ -81,6 +90,15 @@ type configGroupOverride struct {
 	SamePersonHours              *int              `json:"same_person_hours"`
 	WhoNominateDelaySeconds      *int              `json:"who_nominate_delay_seconds"`
 	WhoNominateHours             *int              `json:"who_nominate_hours"`
+	Timezone                     *string           `json:"timezone"`
+	AwardsAutoMonthly            *bool             `json:"awards_auto_monthly"`
+	AwardsAutoYearly             *bool             `json:"awards_auto_yearly"`
+	AwardsPacing                 *string           `json:"awards_pacing"`
+	AwardsPacingDays             *int              `json:"awards_pacing_days"`
+	AwardsFaceOffHours           *int              `json:"awards_face_off_hours"`
+	AwardsTiebreak               *string           `json:"awards_tiebreak"`
+	AwardsChoiceEmojis           *[]string         `json:"awards_choice_emojis"`
+	AwardsChampionMediaMode      *string           `json:"awards_champion_media_mode"`
 }
 
 type groupConfig struct {
@@ -116,6 +134,15 @@ type groupConfig struct {
 	SamePersonHours              int
 	WhoNominateDelaySeconds      int
 	WhoNominateHours             int
+	Timezone                     string
+	AwardsAutoMonthly            bool
+	AwardsAutoYearly             bool
+	AwardsPacing                 string
+	AwardsPacingDays             int
+	AwardsFaceOffHours           int
+	AwardsTiebreak               string
+	AwardsChoiceEmojis           []string
+	AwardsChampionMediaMode      string
 }
 
 type configMember struct {
@@ -130,6 +157,11 @@ type configProvider struct {
 }
 
 const mostNominationsPerMessage = 10
+
+const (
+	championPortraitMode = "ai_portrait"
+	crownedPhotoMode     = "crowned_photo"
+)
 
 var groupNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 
@@ -165,6 +197,13 @@ func loadConfig(path string) (config, error) {
 		SamePersonHours:              24,
 		WhoNominateDelaySeconds:      30,
 		WhoNominateHours:             24,
+		AwardsAutoMonthly:            true,
+		AwardsAutoYearly:             true,
+		AwardsPacing:                 string(domain.AwardPacingRandom),
+		AwardsPacingDays:             28,
+		AwardsFaceOffHours:           24,
+		AwardsTiebreak:               string(domain.TiebreakCreator),
+		AwardsChampionMediaMode:      championPortraitMode,
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		var wrongType *json.UnmarshalTypeError
@@ -178,6 +217,9 @@ func loadConfig(path string) (config, error) {
 	}
 	if cfg.DislikeEmojis == nil {
 		cfg.DislikeEmojis = chat.DefaultDislikeEmojis()
+	}
+	if cfg.AwardsChoiceEmojis == nil {
+		cfg.AwardsChoiceEmojis = chat.DefaultAwardChoiceEmojis()
 	}
 	cfg.folder = filepath.Dir(absolute)
 	if cfg.Groups == nil {
@@ -282,6 +324,15 @@ func (c config) flatGroup() groupConfig {
 		SamePersonHours:              c.SamePersonHours,
 		WhoNominateDelaySeconds:      c.WhoNominateDelaySeconds,
 		WhoNominateHours:             c.WhoNominateHours,
+		Timezone:                     c.Timezone,
+		AwardsAutoMonthly:            c.AwardsAutoMonthly,
+		AwardsAutoYearly:             c.AwardsAutoYearly,
+		AwardsPacing:                 c.AwardsPacing,
+		AwardsPacingDays:             c.AwardsPacingDays,
+		AwardsFaceOffHours:           c.AwardsFaceOffHours,
+		AwardsTiebreak:               c.AwardsTiebreak,
+		AwardsChoiceEmojis:           slices.Clone(c.AwardsChoiceEmojis),
+		AwardsChampionMediaMode:      c.AwardsChampionMediaMode,
 	}
 }
 
@@ -383,6 +434,15 @@ func (c config) resolveGroups() ([]groupConfig, error) {
 			SamePersonHours:              orDefault(g.SamePersonHours, c.SamePersonHours),
 			WhoNominateDelaySeconds:      orDefault(g.WhoNominateDelaySeconds, c.WhoNominateDelaySeconds),
 			WhoNominateHours:             orDefault(g.WhoNominateHours, c.WhoNominateHours),
+			Timezone:                     orDefault(g.Timezone, c.Timezone),
+			AwardsAutoMonthly:            orDefault(g.AwardsAutoMonthly, c.AwardsAutoMonthly),
+			AwardsAutoYearly:             orDefault(g.AwardsAutoYearly, c.AwardsAutoYearly),
+			AwardsPacing:                 orDefault(g.AwardsPacing, c.AwardsPacing),
+			AwardsPacingDays:             orDefault(g.AwardsPacingDays, c.AwardsPacingDays),
+			AwardsFaceOffHours:           orDefault(g.AwardsFaceOffHours, c.AwardsFaceOffHours),
+			AwardsTiebreak:               orDefault(g.AwardsTiebreak, c.AwardsTiebreak),
+			AwardsChoiceEmojis:           orDefaultSlice(g.AwardsChoiceEmojis, c.AwardsChoiceEmojis),
+			AwardsChampionMediaMode:      orDefault(g.AwardsChampionMediaMode, c.AwardsChampionMediaMode),
 		})
 	}
 	return resolved, nil
@@ -520,7 +580,60 @@ func (g groupConfig) validateGroup() error {
 			return fmt.Errorf("like_emojis and dislike_emojis cannot both contain %q", emoji)
 		}
 	}
+	return g.validateAwards()
+}
+
+func (g groupConfig) validateAwards() error {
+	if _, err := loadTimezone(g.Timezone); err != nil {
+		return fmt.Errorf("timezone %q is not a known IANA time zone: %w", g.Timezone, err)
+	}
+	switch domain.AwardShowPacing(g.AwardsPacing) {
+	case domain.AwardPacingRandom, domain.AwardPacingImmediate:
+	default:
+		return fmt.Errorf("awards_pacing is %q; it must be one of: random, immediate", g.AwardsPacing)
+	}
+	if g.AwardsPacingDays < 1 {
+		return fmt.Errorf("awards_pacing_days is %d; it must be at least 1", g.AwardsPacingDays)
+	}
+	if g.AwardsFaceOffHours < 1 {
+		return fmt.Errorf("awards_face_off_hours is %d; it must be at least 1", g.AwardsFaceOffHours)
+	}
+	switch domain.TiebreakPolicy(g.AwardsTiebreak) {
+	case domain.TiebreakCreator, domain.TiebreakCoinFlip:
+	default:
+		return fmt.Errorf("awards_tiebreak is %q; it must be one of: creator, coin_flip", g.AwardsTiebreak)
+	}
+	if len(g.AwardsChoiceEmojis) != 2 {
+		return fmt.Errorf("awards_choice_emojis has %d emojis; it must list exactly 2", len(g.AwardsChoiceEmojis))
+	}
+	first, second := chat.NormalizeEmoji(g.AwardsChoiceEmojis[0]), chat.NormalizeEmoji(g.AwardsChoiceEmojis[1])
+	if first == "" || second == "" {
+		return errors.New("awards_choice_emojis: emojis cannot be blank")
+	}
+	if first == second {
+		return fmt.Errorf("awards_choice_emojis: both choices are %q; they must differ", g.AwardsChoiceEmojis[0])
+	}
+	switch g.AwardsChampionMediaMode {
+	case championPortraitMode, crownedPhotoMode:
+	default:
+		return fmt.Errorf("awards_champion_media_mode is %q; it must be one of: %s, %s", g.AwardsChampionMediaMode, championPortraitMode, crownedPhotoMode)
+	}
 	return nil
+}
+
+func loadTimezone(name string) (*time.Location, error) {
+	if name == "" {
+		return time.Local, nil
+	}
+	return time.LoadLocation(name)
+}
+
+func (g groupConfig) location() *time.Location {
+	zone, err := loadTimezone(g.Timezone)
+	if err != nil {
+		return time.Local
+	}
+	return zone
 }
 
 func (g groupConfig) validateMedia() error {
@@ -592,6 +705,14 @@ func (g groupConfig) settings() domain.Settings {
 		SamePersonMode:                domain.SamePersonMode(g.SamePersonMode),
 		SamePersonAgreementPercentage: g.SamePersonAgreementPercent,
 		SamePersonWindow:              time.Duration(g.SamePersonHours) * time.Hour,
+		Creator:                       domain.MemberID(g.OwnerID),
+		FaceOffWindow:                 time.Duration(g.AwardsFaceOffHours) * time.Hour,
+		AwardShowPacing:               domain.AwardShowPacing(g.AwardsPacing),
+		AwardShowPacingSpan:           time.Duration(g.AwardsPacingDays) * 24 * time.Hour,
+		AwardShowTiebreak:             domain.TiebreakPolicy(g.AwardsTiebreak),
+		AwardShowAutoMonthly:          g.AwardsAutoMonthly,
+		AwardShowAutoYearly:           g.AwardsAutoYearly,
+		Timezone:                      g.location(),
 	}
 }
 
@@ -601,16 +722,18 @@ func (g groupConfig) chat(now func() time.Time) chat.Config {
 		members[i] = chat.Member{ID: domain.MemberID(member.ID), Name: member.Name}
 	}
 	return chat.Config{
-		Members:               members,
-		Settings:              g.settings(),
-		PhotoLayout:           g.PhotoLayout,
-		MediaDir:              g.MediaDir,
-		AnnounceReactionVotes: g.AnnounceReactionVotes,
-		SingleBangAI:          g.SingleBangAI,
-		SingleBangVotes:       g.SingleBangVotes,
-		LikeEmojis:            slices.Clone(g.LikeEmojis),
-		DislikeEmojis:         slices.Clone(g.DislikeEmojis),
-		Now:                   now,
+		Members:                members,
+		Settings:               g.settings(),
+		PhotoLayout:            g.PhotoLayout,
+		MediaDir:               g.MediaDir,
+		AnnounceReactionVotes:  g.AnnounceReactionVotes,
+		SingleBangAI:           g.SingleBangAI,
+		SingleBangVotes:        g.SingleBangVotes,
+		LikeEmojis:             slices.Clone(g.LikeEmojis),
+		DislikeEmojis:          slices.Clone(g.DislikeEmojis),
+		AwardChoiceEmojis:      slices.Clone(g.AwardsChoiceEmojis),
+		AwardChampionMediaMode: g.AwardsChampionMediaMode,
+		Now:                    now,
 	}
 }
 
@@ -671,6 +794,22 @@ func settingsError(err error) error {
 	var sameMode domain.InvalidSamePersonMode
 	if errors.As(err, &sameMode) {
 		return fmt.Errorf("same_person_mode is %q; it must be one of: ai, vote, off", sameMode.Value)
+	}
+	var faceOffWindow domain.FaceOffWindowBelowAnHour
+	if errors.As(err, &faceOffWindow) {
+		return fmt.Errorf("awards_face_off_hours is %d; it must be at least 1", int(faceOffWindow.Value/time.Hour))
+	}
+	var pacingSpan domain.AwardShowPacingSpanBelowZero
+	if errors.As(err, &pacingSpan) {
+		return fmt.Errorf("awards_pacing_days is %d; it must be at least 1", int(pacingSpan.Value/(24*time.Hour)))
+	}
+	var pacing domain.InvalidAwardShowPacing
+	if errors.As(err, &pacing) {
+		return fmt.Errorf("awards_pacing is %q; it must be one of: random, immediate", pacing.Value)
+	}
+	var tiebreak domain.InvalidTiebreakPolicy
+	if errors.As(err, &tiebreak) {
+		return fmt.Errorf("awards_tiebreak is %q; it must be one of: creator, coin_flip", tiebreak.Value)
 	}
 	return err
 }

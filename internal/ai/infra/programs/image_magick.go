@@ -91,6 +91,14 @@ func (m ImageMagick) convertImage(ctx context.Context, output string, args ...st
 }
 
 func directNonEmptyFile(path string) error {
+	if err := directFolder(filepath.Dir(path)); err != nil {
+		return fmt.Errorf("the raw folder %w", err)
+	}
+	if info, err := os.Lstat(path); err != nil {
+		return err
+	} else if info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("is a symbolic link")
+	}
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return err

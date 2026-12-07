@@ -70,7 +70,7 @@ func personsOf(history []domain.Nomination) []domain.Person {
 }
 
 func loaded(settings domain.Settings, history ...domain.Nomination) (*domain.Group, error) {
-	return domain.NewGroup("group-test", memberIDs, settings, personsOf(history), history, nil, nil, nil, nil)
+	return domain.NewGroup("group-test", memberIDs, settings, personsOf(history), history, nil, nil, nil, nil, nil, nil)
 }
 
 func named(t *testing.T, group *domain.Group, id domain.PersonID) string {
@@ -165,7 +165,7 @@ func nomination(t *testing.T, group *domain.Group, number domain.NominationNumbe
 }
 
 func TestGroupHasAtLeastTwoMembers(t *testing.T) {
-	valid := domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 1, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}
+	valid := domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 1, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
 	for _, tc := range []struct {
 		name    string
 		roster  []domain.MemberID
@@ -180,7 +180,7 @@ func TestGroupHasAtLeastTwoMembers(t *testing.T) {
 		{"four distinct members", []domain.MemberID{alex.ID, blair.ID, casey.ID, devon.ID}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := domain.NewGroup("group-test", tc.roster, valid, nil, nil, nil, nil, nil, nil)
+			_, err := domain.NewGroup("group-test", tc.roster, valid, nil, nil, nil, nil, nil, nil, nil, nil)
 			if tc.allowed {
 				if err != nil {
 					t.Fatalf("want Group created, got %v", err)
@@ -193,7 +193,7 @@ func TestGroupHasAtLeastTwoMembers(t *testing.T) {
 }
 
 func TestNominationLimitNotLessThanOne(t *testing.T) {
-	valid := domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 1, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}
+	valid := domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 1, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
 	if _, err := loaded(valid); err != nil {
 		t.Fatalf("limits of one must be accepted: %v", err)
 	}
@@ -224,7 +224,7 @@ func TestNominationLimitNotLessThanOne(t *testing.T) {
 }
 
 func TestOneOpenNominationPerPerson(t *testing.T) {
-	settings := domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}
+	settings := domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
 	group := newGroup(t, settings, open(1, ada, alex))
 	before := snapshot(group)
 
@@ -246,7 +246,7 @@ func TestOneOpenNominationPerPerson(t *testing.T) {
 }
 
 func TestOpenNominationsWithinGroupLimit(t *testing.T) {
-	settings := domain.Settings{GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, AllowRenomination: true, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}
+	settings := domain.Settings{GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, AllowRenomination: true, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
 	group := newGroup(t, settings, finalized(1, dorothy, domain.Rejected), open(2, ada, blair), open(3, grace, casey))
 	before := snapshot(group)
 
@@ -276,7 +276,7 @@ func TestOpenNominationsWithinGroupLimit(t *testing.T) {
 
 func TestLoweringTheGroupLimitRefusesOnlyNewNominations(t *testing.T) {
 	history := []domain.Nomination{open(1, ada, blair), open(2, grace, casey)}
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}, history...)
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}, history...)
 
 	_, err := group.Nominate(alex.ID, candidates(katherine), today)
 	refusal(t, err, domain.OpenNominationsWithinGroupLimit)
@@ -290,7 +290,7 @@ func TestLoweringTheGroupLimitRefusesOnlyNewNominations(t *testing.T) {
 }
 
 func TestOpenNominationsWithinMemberLimit(t *testing.T) {
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}, open(1, ada, alex))
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}, open(1, ada, alex))
 	before := snapshot(group)
 
 	_, err := group.Nominate(alex.ID, candidates(grace), today)
@@ -312,7 +312,7 @@ func TestOpenNominationsWithinMemberLimit(t *testing.T) {
 }
 
 func TestNominationsPerMessageWithinLimit(t *testing.T) {
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 2, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour})
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 2, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour})
 	before := snapshot(group)
 
 	_, err := group.Nominate(alex.ID, candidates(ada, grace, katherine), today)
@@ -337,7 +337,7 @@ func TestNominationsPerMessageWithinLimit(t *testing.T) {
 }
 
 func TestMessageNominatesAllOrNone(t *testing.T) {
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}, open(1, ada, blair))
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}, open(1, ada, blair))
 	before := snapshot(group)
 	_, err := group.Nominate(alex.ID, candidates(grace, katherine, dorothy), today)
 	refused := refusal(t, err, domain.MessageNominatesAllOrNone)
@@ -346,7 +346,7 @@ func TestMessageNominatesAllOrNone(t *testing.T) {
 	}
 	wantUnchanged(t, group, before)
 
-	group = newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 2, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour})
+	group = newGroup(t, domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 2, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour})
 	before = snapshot(group)
 	_, err = group.Nominate(alex.ID, candidates(grace, katherine, dorothy), today)
 	refused = refusal(t, err, domain.MessageNominatesAllOrNone)
@@ -357,7 +357,7 @@ func TestMessageNominatesAllOrNone(t *testing.T) {
 }
 
 func TestVoteNamesItsNomination(t *testing.T) {
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}, open(1, ada, alex), open(2, grace, casey))
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}, open(1, ada, alex), open(2, grace, casey))
 	before := snapshot(group)
 
 	_, err := group.CastVote(blair.ID, []domain.Ballot{{Vote: domain.Yes}}, today)
@@ -384,7 +384,7 @@ func TestVoteNamesItsNomination(t *testing.T) {
 }
 
 func TestUnnamedVoteCountsWithOneOpenNomination(t *testing.T) {
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}, open(1, ada, alex))
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}, open(1, ada, alex))
 
 	if _, err := group.CastVote(blair.ID, []domain.Ballot{{Vote: domain.Yes}}, today); err != nil {
 		t.Fatalf("with one open Nomination a vote needs no name: %v", err)
@@ -395,7 +395,7 @@ func TestUnnamedVoteCountsWithOneOpenNomination(t *testing.T) {
 }
 
 func TestRenominatedOnlyThroughRenomination(t *testing.T) {
-	settings := domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}
+	settings := domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
 	group := newGroup(t, settings, finalized(1, ada, domain.Rejected))
 	before := snapshot(group)
 
@@ -434,7 +434,7 @@ func TestRenominatedOnlyThroughRenomination(t *testing.T) {
 }
 
 func TestRenominatedOnlyWhenRejected(t *testing.T) {
-	settings := domain.Settings{GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 2, SingleMessageNominationLimit: 3, AllowRenomination: true, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}
+	settings := domain.Settings{GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 2, SingleMessageNominationLimit: 3, AllowRenomination: true, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
 	group := newGroup(t, settings, open(1, ada, alex), finalized(2, grace, domain.Certified))
 	before := snapshot(group)
 
@@ -457,7 +457,7 @@ func TestRenominatedOnlyWhenRejected(t *testing.T) {
 }
 
 func TestRenominatedOnlyWhenGroupAllows(t *testing.T) {
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}, finalized(1, ada, domain.Rejected))
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}, finalized(1, ada, domain.Rejected))
 	before := snapshot(group)
 
 	_, err := group.Renominate(blair.ID, candidates(ada), today)
@@ -466,7 +466,7 @@ func TestRenominatedOnlyWhenGroupAllows(t *testing.T) {
 }
 
 func TestNominationNumbersContinueAfterTheHighest(t *testing.T) {
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour},
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour},
 		finalized(5, ada, domain.Rejected), finalized(9, grace, domain.Certified))
 
 	if _, err := group.Nominate(alex.ID, candidates(ada), today); err == nil {
@@ -482,7 +482,7 @@ func TestNominationNumbersContinueAfterTheHighest(t *testing.T) {
 }
 
 func TestGettersReturnCopiesTheCallerCannotChange(t *testing.T) {
-	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}, open(1, ada, alex))
+	group := newGroup(t, domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}, open(1, ada, alex))
 
 	got := nomination(t, group, 1)
 	got.Votes[blair.ID] = domain.No

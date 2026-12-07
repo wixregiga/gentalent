@@ -22,17 +22,60 @@ type WatchableWho struct {
 	StartedAt time.Time
 }
 
+type FaceOffView struct {
+	Number     domain.FaceOffNumber
+	Show       domain.AwardShowNumber
+	Round      int
+	FirstName  string
+	SecondName string
+	Votes      map[domain.MemberID]domain.FaceOffChoice
+	OpenedAt   time.Time
+	AllVotedAt time.Time
+}
+
+type AwardShowView struct {
+	Number            domain.AwardShowNumber
+	Kind              domain.AwardShowKind
+	Period            string
+	Pacing            domain.AwardShowPacing
+	RemainingFaceOffs int
+	NextScheduledAt   time.Time
+	WaitingToOpen     bool
+}
+
+type ChampionView struct {
+	Show       domain.AwardShowNumber
+	Kind       domain.AwardShowKind
+	Period     string
+	PersonName string
+	EndedAt    time.Time
+}
+
+type PeriodKey struct {
+	Kind   domain.AwardShowKind
+	Period string
+}
+
 type Standing struct {
-	Open              []NominationView
-	Latest            NominationView
-	Certified         []string
-	Rejected          []string
-	Searching         []domain.NominationNumber
-	WhoSearching      []domain.WhoSearchNumber
-	SameJudging       []domain.SameCheckNumber
-	PendingFixes      []domain.NameFixNumber
-	PendingSameChecks []domain.SameCheckNumber
-	WatchableWho      []WatchableWho
+	Open                   []NominationView
+	Latest                 NominationView
+	Certified              []string
+	Rejected               []string
+	Searching              []domain.NominationNumber
+	WhoSearching           []domain.WhoSearchNumber
+	SameJudging            []domain.SameCheckNumber
+	PendingFixes           []domain.NameFixNumber
+	PendingSameChecks      []domain.SameCheckNumber
+	WatchableWho           []WatchableWho
+	ActiveAwardShow        *AwardShowView
+	OpenFaceOff            *FaceOffView
+	ChampionMediaCreating  []domain.AwardShowNumber
+	ChampionMediaRequested []domain.AwardShowNumber
+	HasAwardShowHistory    bool
+	ChampionCounts         map[string]int
+	RecentChampions        []ChampionView
+	CompletedPeriods       []PeriodKey
+	SettledPeriods         []PeriodKey
 }
 
 type StandingReader interface {

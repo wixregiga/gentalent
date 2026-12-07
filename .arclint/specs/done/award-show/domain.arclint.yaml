@@ -1,0 +1,540 @@
+# yaml-language-server: $schema=.arclint/schemas/domain.arclint.schema.json
+version: 1
+project: GenTalent
+contexts:
+  nominations:
+    definition: >-
+      The nomination process: Members nominate a Person, the Group votes on each
+      Nomination, finalizing it certifies or rejects the Person as a
+      Generational Talent, and AwardShows crown Champions among certified
+      Persons.
+    aggregates:
+      Group:
+        definition: The Members and their shared chat space, whether a group chat or a two-person direct message.
+        identity: GroupID
+        entities:
+          Nomination:
+            definition: >-
+              One Member's proposal that a Person be certified a Generational
+              Talent. A Renomination is a Nomination of a Person who was
+              rejected as a Generational Talent before.
+            identity: NominationNumber
+          Member:
+            definition: One of the people in the Group.
+            identity: MemberID
+          Person:
+            definition: >-
+              Someone who has been nominated at least once by a Member to be a
+              Generational Talent. A Person can be rejected or certified through
+              the nomination process.
+            identity: PersonID
+          Shame:
+            definition: >-
+              A message to a Member of the Group that calls them out over a
+              Person or a Nomination, which it refers to by its identity.
+            identity: ShameID
+          NameFix:
+            definition: >-
+              A Member's proposal to correct how a Person's name is spelled,
+              which Members agree to or say no to.
+            identity: NameFixNumber
+          WhoSearch:
+            definition: >-
+              A Member's search for who a description fits, answered with one
+              public figure, blurb and photo, which the searcher may nominate by
+              liking.
+            identity: WhoSearchNumber
+          SameCheck:
+            definition: >-
+              A Member's check of whether two Persons are the same person,
+              decided by AI or Group voting.
+            identity: SameCheckNumber
+          AwardShow:
+            definition: >-
+              A single-elimination tournament of certified Persons in a Group
+              that crowns a Champion for a month, a year, or all time.
+            identity: AwardShowNumber
+          FaceOff:
+            definition: >-
+              One head-to-head matchup between two Persons inside an AwardShow,
+              decided by Group Member votes.
+            identity: FaceOffNumber
+        invariants:
+          nomination-limit-not-less-than-one:
+            statement: Every nomination limit a Group sets is at least one.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestNominationLimitNotLessThanOne
+          one-open-nomination-per-person:
+            statement: A Person may only have one open Nomination at a time.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestOneOpenNominationPerPerson
+          certified-by-unanimous-yes:
+            statement: A finalized Nomination certifies its Person only when every Member voted yes; any no rejects them.
+            verified_by:
+              - internal/nominations/domain/finalize_test.go:TestCertifiedByUnanimousYes
+          one-pending-name-fix-per-person:
+            statement: A Person has at most one pending NameFix.
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestOnePendingNameFixPerPerson
+              - internal/nominations/infra/sqlite/name_fix_store_test.go:TestEndedNameFixesArePermanent
+          name-fix-agreement-percentage-within-range:
+            statement: >-
+              Every name fix agreement percentage a Group sets is more than 0
+              and at most 100.
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestNameFixAgreementPercentageWithinRange
+              - cmd/gentalent/config_test.go:TestNameFixSettingsOutOfRangeRefuseToStartAndNameTheSetting
+          name-fix-window-at-least-one-hour:
+            statement: Every name fix window a Group sets is at least one hour.
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestNameFixWindowAtLeastOneHour
+              - cmd/gentalent/config_test.go:TestNameFixSettingsOutOfRangeRefuseToStartAndNameTheSetting
+          group-has-at-least-two-members:
+            statement: A Group has at least two distinct Members.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestGroupHasAtLeastTwoMembers
+              - internal/messaging/infra/beeper/transport_test.go:TestVerifyChatAllowsTwoMemberSingleChatAndRefusesMismatchedTypes
+          one-active-same-check-per-pair:
+            statement: Two Persons have at most one active SameCheck.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestOneActiveSameCheckPerPair
+          same-person-agreement-percentage-within-range:
+            statement: >-
+              Every same person agreement percentage a Group sets is more than 0
+              and at most 100.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSamePersonAgreementPercentageWithinRange
+          same-person-window-at-least-one-hour:
+            statement: Every same person window a Group sets is at least one hour.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSamePersonWindowAtLeastOneHour
+          who-nominate-delay-not-negative:
+            statement: Every who nomination delay a Group sets is not negative.
+            verified_by:
+              - internal/nominations/domain/who_search_test.go:TestWhoNominateDelayNotNegative
+          one-active-award-show-per-group:
+            statement: A Group has at most one active AwardShow at a time.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestOneActiveAwardShowPerGroup
+          one-open-face-off-per-award-show:
+            statement: An AwardShow has at most one open FaceOff at a time.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestOneOpenFaceOffPerAwardShow
+          one-completed-award-show-per-period:
+            statement: >-
+              A Group completes at most one AwardShow for any calendar month or
+              year.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestOneCompletedAwardShowPerPeriod
+          face-off-window-at-least-one-hour:
+            statement: Every FaceOff window a Group sets is at least one hour.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestFaceOffWindowAtLeastOneHour
+        assertions:
+          open-nominations-within-group-limit:
+            on: Nominate
+            statement: >-
+              A Member nominates a person only while the Group has fewer open
+              Nominations than its open nomination limit.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestOpenNominationsWithinGroupLimit
+              - internal/nominations/domain/group_test.go:TestLoweringTheGroupLimitRefusesOnlyNewNominations
+          open-nominations-within-member-limit:
+            on: Nominate
+            statement: >-
+              A Member nominates a person only while that Member has fewer open
+              Nominations than the member open nomination limit.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestOpenNominationsWithinMemberLimit
+          nominations-per-message-within-limit:
+            on: Nominate
+            statement: >-
+              One message nominates no more people than the single message
+              nomination limit.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestNominationsPerMessageWithinLimit
+          vote-names-its-nomination:
+            on: CastVote
+            statement: >-
+              A Member's vote names its Nomination whenever more than one
+              Nomination is open.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestVoteNamesItsNomination
+              - internal/nominations/domain/group_test.go:TestUnnamedVoteCountsWithOneOpenNomination
+          renominated-only-through-renomination:
+            on: Nominate
+            statement: >-
+              A Person may only be renominated through the renomination process.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestRenominatedOnlyThroughRenomination
+          renominated-only-when-rejected:
+            on: Renominate
+            statement: >-
+              A Person may only be renominated if their certification status has
+              been rejected.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestRenominatedOnlyWhenRejected
+          renominated-only-when-group-allows:
+            on: Renominate
+            statement: >-
+              A Person may only be renominated if the Group allows renomination.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestRenominatedOnlyWhenGroupAllows
+          message-nominates-all-or-none:
+            on: Nominate
+            statement: >-
+              A message that nominates more people than the limits have room for
+              nominates no one.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestMessageNominatesAllOrNone
+          removed-reaction-clears-only-its-vote:
+            on: CountReactions
+            statement: Removing a reaction clears the vote it cast.
+            verified_by:
+              - internal/nominations/domain/vote_test.go:TestRemovedReactionClearsOnlyItsVote
+          finalized-only-when-all-votes-are-in:
+            on: Finalize
+            statement: >-
+              A Nomination is finalized early only once every Member's vote is
+              in.
+            verified_by:
+              - internal/nominations/domain/finalize_test.go:TestFinalizedOnlyWhenAllVotesAreIn
+          finalized-early-only-by-nominator:
+            on: Finalize
+            statement: Only the nominator finalizes a Nomination early.
+            verified_by:
+              - internal/nominations/domain/finalize_test.go:TestFinalizedEarlyOnlyByNominator
+          finalized-a-minute-after-the-last-vote:
+            on: FinalizeDue
+            statement: >-
+              A Nomination with every vote in is finalized one minute after its
+              last vote unless its nominator finalizes it first.
+            verified_by:
+              - internal/nominations/domain/finalize_test.go:TestFinalizedAMinuteAfterTheLastVote
+          photos-searched-at-most-once-per-nomination:
+            on: Nominate
+            statement: A Nomination's photos are searched for at most once.
+            verified_by:
+              - internal/nominations/domain/photo_search_test.go:TestPhotosSearchedAtMostOncePerNomination
+          one-shame-per-member-per-nomination:
+            on: Shame
+            statement: Each Member gives at most one Shame per Nomination.
+            verified_by:
+              - internal/nominations/domain/shame_test.go:TestOneShamePerMemberPerNomination
+          close-spelling-names-only-an-open-nomination:
+            on: CastVote
+            statement: >-
+              A vote that spells a Person's name closely, not exactly, counts
+              only on an open Nomination.
+            verified_by:
+              - internal/nominations/domain/vote_test.go:TestCloseSpellingNamesOnlyAnOpenNomination
+              - internal/nominations/delivery/chat/vote_test.go:TestTheSofiaVergaraVote
+              - internal/nominations/delivery/chat/vote_test.go:TestCloseSpellingsOfOpenNames
+              - internal/nominations/delivery/chat/vote_test.go:TestCloseSpellingOfAClosedNameKeepsDidYouMean
+          close-spelling-names-one-nomination:
+            on: CastVote
+            statement: >-
+              A close spelling that fits more than one open Nomination names
+              none of them.
+            verified_by:
+              - internal/nominations/domain/vote_test.go:TestCloseSpellingNamesOneNomination
+              - internal/nominations/delivery/chat/vote_test.go:TestCloseSpellingThatFitsTwoOpenNominationsNamesNone
+          name-fixed-only-when-enough-members-agree:
+            on: AgreeToNameFix
+            statement: >-
+              A Person's name is fixed only once the Group's name fix agreement
+              percentage of Members agree to the NameFix.
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestNameFixedOnlyWhenEnoughMembersAgree
+              - internal/nominations/delivery/chat/name_fix_test.go:TestAMisspelledNameIsFixedWhenEveryMemberAgrees
+              - internal/nominations/delivery/chat/name_fix_test.go:TestAFixNeedsOnlyTheConfiguredShareOfMembers
+          name-fixed-once-per-person:
+            on: AgreeToNameFix
+            statement: A Person's name is fixed at most once.
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestNameFixedOncePerPerson
+              - internal/nominations/delivery/chat/name_fix_test.go:TestNameFixRefusals
+          name-fix-never-takes-another-persons-spelling:
+            on: AgreeToNameFix
+            statement: >-
+              A Person's name is never fixed to a spelling that names another
+              Person.
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestNameFixNeverTakesAnotherPersonsSpelling
+              - internal/nominations/delivery/chat/name_fix_test.go:TestNameFixRefusals
+          earlier-spellings-still-name-the-person:
+            on: AgreeToNameFix
+            statement: >-
+              A Person's earlier spellings still name them after their name is
+              fixed.
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestEarlierSpellingsStillNameThePerson
+              - internal/nominations/delivery/chat/name_fix_test.go:TestBothSpellingsKeepNamingTheFixedPerson
+              - internal/nominations/infra/sqlite/name_fix_store_test.go:TestANameFixIsKeptFromProposalToFixedName
+              - internal/nominations/infra/sqlite/person_ids_test.go:TestEveryPersonGetsAnOpaqueIDAndKeepsTheirBallot
+          name-fix-stopped-when-agreement-is-out-of-reach:
+            on: StopNameFix
+            statement: >-
+              A NameFix stops for good once so many Members say no that it can
+              no longer reach the agreement percentage.
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestNameFixStoppedWhenAgreementIsOutOfReach
+              - internal/nominations/delivery/chat/name_fix_test.go:TestOneNoStopsAFixThatNeedsEveryMember
+          name-fix-lapses-after-the-name-fix-window:
+            on: ExpireNameFixes
+            statement: >-
+              A NameFix without enough agreement when the Group's name fix
+              window ends lapses without fixing the name.
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestNameFixLapsesAfterTheNameFixWindow
+              - internal/nominations/delivery/chat/name_fix_test.go:TestAnUnansweredFixLapsesAfterItsWindow
+          name-fixed-only-when-group-allows:
+            on: ProposeNameFix
+            statement: >-
+              A Person's name is fixed only if the Group allows name fixes.
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestNameFixedOnlyWhenGroupAllows
+              - internal/nominations/delivery/chat/name_fix_test.go:TestNameFixRefusals
+          name-fix-withdrawn-by-its-proposer:
+            on: StopNameFix
+            statement: >-
+              the member that proposes a name fix can withdraw it with their own
+              no
+            verified_by:
+              - internal/nominations/domain/name_fix_test.go:TestNameFixWithdrawnByItsProposer
+              - internal/nominations/delivery/chat/name_fix_test.go:TestOneNoStopsAFixThatNeedsEveryMember
+          who-searches-within-daily-limit:
+            on: SearchWho
+            statement: >-
+              Who searches per Member are not greater than the Group's who
+              search daily limit.
+            verified_by:
+              - internal/nominations/domain/who_search_test.go:TestWhoSearchesWithinDailyLimit
+          public-figure-spelled-as-a-person-is-that-person:
+            on: ReceivePublicFigure
+            statement: >-
+              A public figure whose name spells a Person in the Group is that
+              Person.
+            verified_by:
+              - internal/nominations/domain/who_search_test.go:TestPublicFigureSpelledAsAPersonIsThatPerson
+          votes-change-until-the-last-vote:
+            on: CastVote
+            statement: >-
+              A Member can vote, change their vote, or clear it, until the last
+              vote is in.
+            verified_by:
+              - internal/nominations/domain/vote_test.go:TestVotesChangeUntilTheLastVote
+          same-check-only-when-group-allows:
+            on: ProposeSameCheck
+            statement: >-
+              Two Persons are checked for sameness only when the Group allows
+              same checks.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSameCheckOnlyWhenGroupAllows
+          same-check-compares-distinct-persons:
+            on: ProposeSameCheck
+            statement: A SameCheck compares two distinct Persons.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSameCheckComparesDistinctPersons
+          merged-person-keeps-earlier-standing:
+            on: ResolveSameCheck
+            statement: >-
+              Merging two Persons keeps the earlier Person's standing and moves
+              the later Person's spellings to them.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestMergedPersonKeepsEarlierStanding
+          prior-no-voter-confirms-same-person:
+            on: AgreeToSameCheck
+            statement: >-
+              In vote mode, a Member who voted no on the earlier Person's
+              rejected Nomination confirms they are the same.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestPriorNoVoterConfirmsSamePerson
+          duplicate-nominator-confirms-same-person:
+            on: AgreeToSameCheck
+            statement: >-
+              In vote mode, the later Person's nominator agreeing confirms they
+              are the same.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestDuplicateNominatorConfirmsSamePerson
+          duplicate-nominator-no-never-stops-same-check:
+            on: RejectSameCheck
+            statement: >-
+              In vote mode, the later Person's nominator saying no never stops a
+              SameCheck unless they proposed it.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestDuplicateNominatorNoNeverStopsSameCheck
+          same-check-stopped-when-agreement-is-out-of-reach:
+            on: RejectSameCheck
+            statement: >-
+              A vote-mode SameCheck stops once enough eligible Members say no
+              that agreement is out of reach.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSameCheckStoppedWhenAgreementIsOutOfReach
+          same-check-lapses-after-the-same-person-window:
+            on: ExpireSameChecks
+            statement: >-
+              A vote-mode SameCheck without enough agreement when the same
+              person window ends lapses without merging.
+            verified_by:
+              - internal/nominations/domain/same_check_test.go:TestSameCheckLapsesAfterTheSamePersonWindow
+          who-like-nominates-only-for-the-searcher:
+            on: CountWhoReactions
+            statement: >-
+              Only the Member who started a WhoSearch triggers nomination by
+              liking its answer.
+            verified_by:
+              - internal/nominations/domain/who_search_test.go:TestWhoLikeNominatesOnlyForTheSearcher
+          who-like-nominates-after-the-delay:
+            on: NominateLikedWhoSearches
+            statement: >-
+              A liked WhoSearch nominates its public figure only after the like
+              stays unchanged for the Group's delay.
+            verified_by:
+              - internal/nominations/domain/who_search_test.go:TestWhoLikeNominatesAfterTheDelay
+          award-show-needs-at-least-two-entrants:
+            on: StartAwardShow
+            statement: An AwardShow starts only with at least two distinct Persons.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestAwardShowNeedsAtLeastTwoEntrants
+          award-show-enters-only-certified-persons:
+            on: StartAwardShow
+            statement: An AwardShow enters only certified Persons from its pool.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestAwardShowEntersOnlyCertifiedPersons
+          yearly-award-show-enters-monthly-champions:
+            on: StartAwardShow
+            statement: >-
+              A yearly AwardShow enters only that year's completed monthly
+              AwardShow champions.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestYearlyAwardShowEntersMonthlyChampions
+          on-demand-award-show-started-only-by-creator:
+            on: StartAwardShow
+            statement: Only the Group's creator starts an on-demand AwardShow.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestOnDemandAwardShowStartedOnlyByCreator
+          award-show-cancelled-only-by-creator:
+            on: CancelAwardShow
+            statement: Only the Group's creator cancels an active AwardShow.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestAwardShowCancelledOnlyByCreator
+          scheduled-face-off-opens-when-due:
+            on: OpenDueFaceOff
+            statement: >-
+              A waiting FaceOff opens automatically only once its scheduled time
+              arrives.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestScheduledFaceOffOpensWhenDue
+          face-off-votes-change-until-close:
+            on: CastFaceOffVote
+            statement: >-
+              A Member votes, changes their vote, or clears it only while the
+              FaceOff is open.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestFaceOffVotesChangeUntilClose
+          removed-face-off-reaction-clears-only-its-vote:
+            on: CountFaceOffReactions
+            statement: >-
+              Removing a FaceOff reaction clears only the vote that reaction
+              cast.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestRemovedFaceOffReactionClearsOnlyItsVote
+          face-off-closed-when-due:
+            on: CloseDueFaceOff
+            statement: >-
+              An open FaceOff closes only a minute after every Member votes or
+              once the Group's FaceOff window expires.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestFaceOffClosedWhenDue
+          face-off-decided-by-majority:
+            on: CloseDueFaceOff
+            statement: A closed FaceOff is won by the Person with more votes.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestFaceOffDecidedByMajority
+          creator-vote-breaks-face-off-tie:
+            on: CloseDueFaceOff
+            statement: >-
+              Under creator tiebreak, the Group creator's vote decides a tied
+              FaceOff when the creator voted.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestCreatorVoteBreaksFaceOffTie
+          champion-media-created-at-most-once-per-award-show:
+            on: ClaimChampionMedia
+            statement: An AwardShow's champion media is created at most once.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestChampionMediaCreatedAtMostOncePerAwardShow
+    value_objects:
+      CertificationStatus:
+        definition: >-
+          Where a Person stands in the nomination process: nominated, certified,
+          or rejected.
+    specifications:
+      GenerationalTalent:
+        definition: >-
+          A Person who has been certified through the nomination process.
+  messaging:
+    definition: >-
+      The Group's conversation, whether in a group chat or a two-person direct
+      chat on any platform: the messages, replies and reactions Members send and
+      the messages GenTalent sends back.
+    services:
+      UpdatePolicy:
+        definition: >-
+          Decides how GenTalent responds to pending, managed, and external
+          updates of a messaging platform.
+        assertions:
+          no-unattended-platform-updates:
+            on: AssessUpdate
+            statement: >-
+              A pending platform update waits for explicit operator action
+              instead of automatic installation.
+            verified_by:
+              - internal/messaging/domain/update_policy_test.go:TestNoUnattendedPlatformUpdates
+          incompatible-managed-update-requires-rollback:
+            on: VerifyAppliedUpdate
+            statement: >-
+              A managed platform update that fails compatibility requires
+              rollback to the previous version.
+            verified_by:
+              - internal/messaging/domain/update_policy_test.go:TestIncompatibleManagedUpdateRequiresRollback
+          incompatible-update-requires-code-changes:
+            on: VerifyAppliedUpdate
+            statement: >-
+              A platform update that fails compatibility is marked as requiring
+              code changes.
+            verified_by:
+              - internal/messaging/domain/update_policy_test.go:TestIncompatibleUpdateRequiresCodeChanges
+          blocked-version-refused-for-managed-update:
+            on: AssessUpdate
+            statement: >-
+              A platform version marked as requiring code changes is refused for
+              managed updates.
+            verified_by:
+              - internal/messaging/domain/update_policy_test.go:TestBlockedVersionRefusedForManagedUpdate
+          external-incompatible-update-keeps-running:
+            on: AssessUpdate
+            statement: >-
+              An external platform update that fails compatibility leaves
+              GenTalent running while warning that code changes are required.
+            verified_by:
+              - internal/messaging/domain/update_policy_test.go:TestExternalIncompatibleUpdateKeepsRunning
+  ai:
+    definition: >-
+      AI agents that do work for the Group, finding a Person's photos, who a
+      description fits, whether two Persons are the same, and a Champion's
+      portrait.
+relations:
+  - from: messaging
+    to: nominations
+    kind: customer_supplier
+    description: >-
+      Messaging delivers Members' messages, replies and reactions in its own
+      platform-free terms and sends the nomination process's replies; Beeper and
+      bbctl are adapters inside messaging.
+  - from: ai
+    to: nominations
+    kind: customer_supplier
+    description: >-
+      AI finds a Person's photos, who a description fits, whether two Persons
+      are the same, and a Champion's portrait when the nomination process asks.

@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"gentalent/internal/nominations/delivery/chat"
+	"gentalent/internal/nominations/domain"
 )
 
 func writeConfig(t *testing.T, dir string, change func(map[string]any)) string {
@@ -266,5 +270,170 @@ func TestSamePersonAndEmojiAndWhoNominationConfigValidationAndOverrides(t *testi
 		len(groups[1].LikeEmojis) != 1 || groups[1].LikeEmojis[0] != "🔥" ||
 		groups[1].WhoNominateDelaySeconds != 45 || groups[1].WhoNominateHours != 0 {
 		t.Fatalf("group beta overrides not applied: %+v", groups[1])
+	}
+}
+
+func TestAwardShowConfigDefaultsReachTheBallotSettingsAndTheChat(t *testing.T) {
+	cfg, err := loadConfig(writeConfig(t, t.TempDir(), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.validateGroup(); err != nil {
+		t.Fatalf("the award defaults are valid: %v", err)
+	}
+	settings := cfg.settings()
+	if settings.Creator != domain.MemberID(alexID) || settings.FaceOffWindow != 24*time.Hour ||
+		settings.AwardShowPacing != domain.AwardPacingRandom || settings.AwardShowPacingSpan != 28*24*time.Hour ||
+		settings.AwardShowTiebreak != domain.TiebreakCreator || !settings.AwardShowAutoMonthly || !settings.AwardShowAutoYearly ||
+		settings.Timezone != time.Local {
+		t.Fatalf("award defaults in the ballot settings: %+v", settings)
+	}
+	chatConfig := cfg.flatGroup().chat(time.Now)
+	if !slices.Equal(chatConfig.AwardChoiceEmojis, chat.DefaultAwardChoiceEmojis()) || chatConfig.AwardChampionMediaMode != "ai_portrait" {
+		t.Fatalf("award defaults in the chat config: %+v %q", chatConfig.AwardChoiceEmojis, chatConfig.AwardChampionMediaMode)
+	}
+
+	example, err := loadConfig(filepath.Join("..", "..", exampleConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	exampleSettings := example.settings()
+	if exampleSettings.FaceOffWindow != 24*time.Hour || exampleSettings.AwardShowPacing != domain.AwardPacingRandom ||
+		exampleSettings.AwardShowPacingSpan != 28*24*time.Hour || exampleSettings.AwardShowTiebreak != domain.TiebreakCreator ||
+		!exampleSettings.AwardShowAutoMonthly || !exampleSettings.AwardShowAutoYearly || exampleSettings.Timezone != time.Local ||
+		!slices.Equal(example.AwardsChoiceEmojis, chat.DefaultAwardChoiceEmojis()) || example.AwardsChampionMediaMode != "ai_portrait" {
+		t.Fatalf("the example shows the award defaults: %+v", example)
+	}
+
+	zoned, err := loadConfig(writeConfig(t, t.TempDir(), func(v map[string]any) {
+		v["timezone"] = "America/New_York"
+		v["awards_auto_monthly"] = false
+		v["awards_pacing"] = "immediate"
+		v["awards_pacing_days"] = 7
+		v["awards_face_off_hours"] = 2
+		v["awards_tiebreak"] = "coin_flip"
+		v["awards_choice_emojis"] = []string{"🅰️", "🅱️"}
+		v["awards_champion_media_mode"] = "crowned_photo"
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := zoned.validateGroup(); err != nil {
+		t.Fatal(err)
+	}
+	settings = zoned.settings()
+	if settings.Timezone.String() != "America/New_York" || settings.AwardShowAutoMonthly || !settings.AwardShowAutoYearly ||
+		settings.AwardShowPacing != domain.AwardPacingImmediate || settings.AwardShowPacingSpan != 7*24*time.Hour ||
+		settings.FaceOffWindow != 2*time.Hour || settings.AwardShowTiebreak != domain.TiebreakCoinFlip {
+		t.Fatalf("configured award settings: %+v", settings)
+	}
+	if got := zoned.flatGroup().chat(time.Now); !slices.Equal(got.AwardChoiceEmojis, []string{"🅰️", "🅱️"}) || got.AwardChampionMediaMode != "crowned_photo" {
+		t.Fatalf("configured award chat settings: %+v", got)
+	}
+}
+
+func TestEveryInvalidAwardSettingRefusesToStartAndNamesItsKey(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(map[string]any)
+		want   string
+	}{
+		{"unknown timezone", func(v map[string]any) { v["timezone"] = "Mars/Olympus_Mons" }, `timezone "Mars/Olympus_Mons"`},
+		{"unknown pacing", func(v map[string]any) { v["awards_pacing"] = "weekly" }, `awards_pacing is "weekly"`},
+		{"pacing days 0", func(v map[string]any) { v["awards_pacing_days"] = 0 }, "awards_pacing_days is 0"},
+		{"face-off hours 0", func(v map[string]any) { v["awards_face_off_hours"] = 0 }, "awards_face_off_hours is 0"},
+		{"unknown tiebreak", func(v map[string]any) { v["awards_tiebreak"] = "dice" }, `awards_tiebreak is "dice"`},
+		{"one choice emoji", func(v map[string]any) { v["awards_choice_emojis"] = []string{"1️⃣"} }, "awards_choice_emojis has 1"},
+		{"three choice emojis", func(v map[string]any) { v["awards_choice_emojis"] = []string{"1️⃣", "2️⃣", "3️⃣"} }, "awards_choice_emojis has 3"},
+		{"blank choice emoji", func(v map[string]any) { v["awards_choice_emojis"] = []string{"1️⃣", " "} }, "awards_choice_emojis: emojis cannot be blank"},
+		{"same choice emoji twice", func(v map[string]any) { v["awards_choice_emojis"] = []string{"👍", "👍🏽"} }, "awards_choice_emojis: both choices"},
+		{"unknown media mode", func(v map[string]any) { v["awards_champion_media_mode"] = "video" }, `awards_champion_media_mode is "video"`},
+		{"auto monthly not a bool", func(v map[string]any) { v["awards_auto_monthly"] = "yes" }, "awards_auto_monthly"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := loadConfig(writeConfig(t, t.TempDir(), tc.change))
+			if err == nil {
+				err = cfg.validateGroup()
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want an error containing %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestTheBallotsAwardRefusalsNameTheirConfigKeys(t *testing.T) {
+	valid := testConfig(t).settings()
+	members := []domain.MemberID{alexID, blairID, caseyID}
+	for _, tc := range []struct {
+		change func(*domain.Settings)
+		want   string
+	}{
+		{func(s *domain.Settings) { s.FaceOffWindow = 30 * time.Minute }, "awards_face_off_hours is 0; it must be at least 1"},
+		{func(s *domain.Settings) { s.AwardShowPacingSpan = -48 * time.Hour }, "awards_pacing_days is -2; it must be at least 1"},
+		{func(s *domain.Settings) { s.AwardShowPacing = "weekly" }, `awards_pacing is "weekly"`},
+		{func(s *domain.Settings) { s.AwardShowTiebreak = "dice" }, `awards_tiebreak is "dice"`},
+	} {
+		settings := valid
+		tc.change(&settings)
+		_, err := domain.NewGroup("group", members, settings, nil, nil, nil, nil, nil, nil, nil, nil)
+		if err == nil {
+			t.Fatalf("the ballot accepted %+v", settings)
+		}
+		if got := settingsError(err); !strings.Contains(got.Error(), tc.want) {
+			t.Fatalf("want %q, got %v", tc.want, got)
+		}
+	}
+	if _, err := domain.NewGroup("group", members, valid, nil, nil, nil, nil, nil, nil, nil, nil); err != nil {
+		t.Fatalf("the configured defaults open a ballot: %v", err)
+	}
+}
+
+func TestAGroupOverridesEveryAwardSettingAndOthersInheritThem(t *testing.T) {
+	path := writeMultiGroupConfig(t, t.TempDir(), func(v map[string]any) {
+		v["timezone"] = "Europe/London"
+		v["awards_face_off_hours"] = 12
+		groups := v["groups"].([]map[string]any)
+		groups[1]["timezone"] = "Asia/Tokyo"
+		groups[1]["awards_auto_monthly"] = false
+		groups[1]["awards_auto_yearly"] = false
+		groups[1]["awards_pacing"] = "immediate"
+		groups[1]["awards_pacing_days"] = 3
+		groups[1]["awards_face_off_hours"] = 6
+		groups[1]["awards_tiebreak"] = "coin_flip"
+		groups[1]["awards_choice_emojis"] = []string{"🔴", "🔵"}
+		groups[1]["awards_champion_media_mode"] = "crowned_photo"
+	})
+	cfg, err := loadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups, _, err := cfg.selectGroups("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	alpha, beta := groups[0], groups[1]
+	if alpha.Timezone != "Europe/London" || alpha.AwardsFaceOffHours != 12 || !alpha.AwardsAutoMonthly || !alpha.AwardsAutoYearly ||
+		alpha.AwardsPacing != "random" || alpha.AwardsPacingDays != 28 || alpha.AwardsTiebreak != "creator" ||
+		!slices.Equal(alpha.AwardsChoiceEmojis, chat.DefaultAwardChoiceEmojis()) || alpha.AwardsChampionMediaMode != "ai_portrait" {
+		t.Fatalf("group alpha inherits the top-level award settings: %+v", alpha)
+	}
+	if beta.settings().Timezone.String() != "Asia/Tokyo" || beta.AwardsAutoMonthly || beta.AwardsAutoYearly || beta.AwardsPacing != "immediate" ||
+		beta.AwardsPacingDays != 3 || beta.AwardsFaceOffHours != 6 || beta.AwardsTiebreak != "coin_flip" ||
+		!slices.Equal(beta.AwardsChoiceEmojis, []string{"🔴", "🔵"}) || beta.AwardsChampionMediaMode != "crowned_photo" {
+		t.Fatalf("group beta overrides every award setting: %+v", beta)
+	}
+	if beta.settings().Creator != domain.MemberID(beta.OwnerID) {
+		t.Fatalf("each group's owner creates its face-off tiebreaks: %+v", beta.settings())
+	}
+	broken := writeMultiGroupConfig(t, t.TempDir(), func(v map[string]any) {
+		v["groups"].([]map[string]any)[1]["awards_tiebreak"] = "dice"
+	})
+	cfg, err = loadConfig(broken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := cfg.selectGroups(""); err == nil || !strings.Contains(err.Error(), "group beta") || !strings.Contains(err.Error(), "awards_tiebreak") {
+		t.Fatalf("a group's invalid award override names the group and key: %v", err)
 	}
 }

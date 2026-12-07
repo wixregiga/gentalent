@@ -60,6 +60,13 @@ func (w wording) person(id domain.PersonID) string {
 	return ""
 }
 
+func (w wording) canonicalPerson(id domain.PersonID) string {
+	if person, ok := w.group.CanonicalPerson(id); ok {
+		return literal(person.Name)
+	}
+	return w.person(id)
+}
+
 func (w wording) named(ref domain.Ref) string {
 	if known := w.person(ref.Person); known != "" {
 		return known

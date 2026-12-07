@@ -24,7 +24,15 @@ func (b *Bot) list(ctx context.Context, from Member, msg Message, match []string
 	}
 	entries := []string{fmt.Sprintf("%s (%d)", title, len(names))}
 	for _, name := range names {
-		entries = append(entries, mark+" "+literal(name))
+		line := mark + " " + literal(name)
+		if mode == "winners" {
+			if titles := standing.ChampionCounts[name]; titles == 1 {
+				line += " 👑"
+			} else if titles > 1 {
+				line += fmt.Sprintf(" 👑×%d", titles)
+			}
+		}
+		entries = append(entries, line)
 	}
 	if len(names) == 0 {
 		entries = append(entries, "None yet")

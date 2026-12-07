@@ -13,6 +13,22 @@ const (
 	SameModeVote SamePersonMode = "vote"
 )
 
+type AwardShowPacing string
+
+const (
+	AwardPacingImmediate AwardShowPacing = "immediate"
+	AwardPacingRandom    AwardShowPacing = "random"
+)
+
+type TiebreakPolicy string
+
+const (
+	TiebreakCreator  TiebreakPolicy = "creator"
+	TiebreakCoinFlip TiebreakPolicy = "coin_flip"
+)
+
+const DefaultAwardShowPacingSpan = 28 * 24 * time.Hour
+
 type Settings struct {
 	GroupOpenNominationLimit      int
 	MemberOpenNominationLimit     int
@@ -27,6 +43,14 @@ type Settings struct {
 	SamePersonMode                SamePersonMode
 	SamePersonAgreementPercentage int
 	SamePersonWindow              time.Duration
+	Creator                       MemberID
+	FaceOffWindow                 time.Duration
+	AwardShowPacing               AwardShowPacing
+	AwardShowPacingSpan           time.Duration
+	AwardShowTiebreak             TiebreakPolicy
+	AwardShowAutoMonthly          bool
+	AwardShowAutoYearly           bool
+	Timezone                      *time.Location
 }
 
 type Limit string
@@ -100,4 +124,36 @@ type InvalidSamePersonMode struct {
 
 func (e InvalidSamePersonMode) Error() string {
 	return fmt.Sprintf("unknown same person mode %q", e.Value)
+}
+
+type FaceOffWindowBelowAnHour struct {
+	Value time.Duration
+}
+
+func (e FaceOffWindowBelowAnHour) Error() string {
+	return fmt.Sprintf("the face-off window is %s; it must be at least one hour", e.Value)
+}
+
+type AwardShowPacingSpanBelowZero struct {
+	Value time.Duration
+}
+
+func (e AwardShowPacingSpanBelowZero) Error() string {
+	return fmt.Sprintf("the award show pacing span is %s; it must not be negative", e.Value)
+}
+
+type InvalidAwardShowPacing struct {
+	Value AwardShowPacing
+}
+
+func (e InvalidAwardShowPacing) Error() string {
+	return fmt.Sprintf("unknown award show pacing %q", e.Value)
+}
+
+type InvalidTiebreakPolicy struct {
+	Value TiebreakPolicy
+}
+
+func (e InvalidTiebreakPolicy) Error() string {
+	return fmt.Sprintf("unknown face-off tiebreak policy %q", e.Value)
 }

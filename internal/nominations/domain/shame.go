@@ -61,6 +61,10 @@ func (g *Group) Shame(shame Shame, about Ref) (Shame, error) {
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return Shame{}, err
 	}

@@ -5,8 +5,9 @@ contexts:
   nominations:
     definition: >-
       The nomination process: Members nominate a Person, the Group votes on each
-      Nomination, and finalizing it certifies or rejects the Person as a
-      Generational Talent.
+      Nomination, finalizing it certifies or rejects the Person as a
+      Generational Talent, and AwardShows crown Champions among certified
+      Persons.
     aggregates:
       Group:
         definition: The Members and their shared chat space, whether a group chat or a two-person direct message.
@@ -48,6 +49,16 @@ contexts:
               A Member's check of whether two Persons are the same person,
               decided by AI or Group voting.
             identity: SameCheckNumber
+          AwardShow:
+            definition: >-
+              A single-elimination tournament of certified Persons in a Group
+              that crowns a Champion for a month, a year, or all time.
+            identity: AwardShowNumber
+          FaceOff:
+            definition: >-
+              One head-to-head matchup between two Persons inside an AwardShow,
+              decided by Group Member votes.
+            identity: FaceOffNumber
         invariants:
           nomination-limit-not-less-than-one:
             statement: Every nomination limit a Group sets is at least one.
@@ -101,6 +112,24 @@ contexts:
             statement: Every who nomination delay a Group sets is not negative.
             verified_by:
               - internal/nominations/domain/who_search_test.go:TestWhoNominateDelayNotNegative
+          one-active-award-show-per-group:
+            statement: A Group has at most one active AwardShow at a time.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestOneActiveAwardShowPerGroup
+          one-open-face-off-per-award-show:
+            statement: An AwardShow has at most one open FaceOff at a time.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestOneOpenFaceOffPerAwardShow
+          one-completed-award-show-per-period:
+            statement: >-
+              A Group completes at most one AwardShow for any calendar month or
+              year.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestOneCompletedAwardShowPerPeriod
+          face-off-window-at-least-one-hour:
+            statement: Every FaceOff window a Group sets is at least one hour.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestFaceOffWindowAtLeastOneHour
         assertions:
           open-nominations-within-group-limit:
             on: Nominate
@@ -363,6 +392,78 @@ contexts:
               stays unchanged for the Group's delay.
             verified_by:
               - internal/nominations/domain/who_search_test.go:TestWhoLikeNominatesAfterTheDelay
+          award-show-needs-at-least-two-entrants:
+            on: StartAwardShow
+            statement: An AwardShow starts only with at least two distinct Persons.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestAwardShowNeedsAtLeastTwoEntrants
+          award-show-enters-only-certified-persons:
+            on: StartAwardShow
+            statement: An AwardShow enters only certified Persons from its pool.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestAwardShowEntersOnlyCertifiedPersons
+          yearly-award-show-enters-monthly-champions:
+            on: StartAwardShow
+            statement: >-
+              A yearly AwardShow enters only that year's completed monthly
+              AwardShow champions.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestYearlyAwardShowEntersMonthlyChampions
+          on-demand-award-show-started-only-by-creator:
+            on: StartAwardShow
+            statement: Only the Group's creator starts an on-demand AwardShow.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestOnDemandAwardShowStartedOnlyByCreator
+          award-show-cancelled-only-by-creator:
+            on: CancelAwardShow
+            statement: Only the Group's creator cancels an active AwardShow.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestAwardShowCancelledOnlyByCreator
+          scheduled-face-off-opens-when-due:
+            on: OpenDueFaceOff
+            statement: >-
+              A waiting FaceOff opens automatically only once its scheduled time
+              arrives.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestScheduledFaceOffOpensWhenDue
+          face-off-votes-change-until-close:
+            on: CastFaceOffVote
+            statement: >-
+              A Member votes, changes their vote, or clears it only while the
+              FaceOff is open.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestFaceOffVotesChangeUntilClose
+          removed-face-off-reaction-clears-only-its-vote:
+            on: CountFaceOffReactions
+            statement: >-
+              Removing a FaceOff reaction clears only the vote that reaction
+              cast.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestRemovedFaceOffReactionClearsOnlyItsVote
+          face-off-closed-when-due:
+            on: CloseDueFaceOff
+            statement: >-
+              An open FaceOff closes only a minute after every Member votes or
+              once the Group's FaceOff window expires.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestFaceOffClosedWhenDue
+          face-off-decided-by-majority:
+            on: CloseDueFaceOff
+            statement: A closed FaceOff is won by the Person with more votes.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestFaceOffDecidedByMajority
+          creator-vote-breaks-face-off-tie:
+            on: CloseDueFaceOff
+            statement: >-
+              Under creator tiebreak, the Group creator's vote decides a tied
+              FaceOff when the creator voted.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestCreatorVoteBreaksFaceOffTie
+          champion-media-created-at-most-once-per-award-show:
+            on: ClaimChampionMedia
+            statement: An AwardShow's champion media is created at most once.
+            verified_by:
+              - internal/nominations/domain/award_show_test.go:TestChampionMediaCreatedAtMostOncePerAwardShow
     value_objects:
       CertificationStatus:
         definition: >-
@@ -421,7 +522,8 @@ contexts:
   ai:
     definition: >-
       AI agents that do work for the Group, finding a Person's photos, who a
-      description fits, and whether two Persons are the same.
+      description fits, whether two Persons are the same, and a Champion's
+      portrait.
 relations:
   - from: messaging
     to: nominations
@@ -434,5 +536,5 @@ relations:
     to: nominations
     kind: customer_supplier
     description: >-
-      AI finds a Person's photos, who a description fits, and whether two
-      Persons are the same when the nomination process asks.
+      AI finds a Person's photos, who a description fits, whether two Persons
+      are the same, and a Champion's portrait when the nomination process asks.

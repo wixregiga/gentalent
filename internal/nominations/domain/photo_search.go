@@ -26,6 +26,10 @@ func (g *Group) ClaimPhotoSearches() ([]Nomination, error) {
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}
@@ -54,6 +58,10 @@ func (g *Group) AttachPhotos(number NominationNumber, strip, exhibit string) (No
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return Nomination{}, err
 	}
@@ -80,6 +88,10 @@ func (g *Group) FailPhotoSearch(number NominationNumber) (Nomination, error) {
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return Nomination{}, err
 	}
@@ -108,6 +120,10 @@ func (g *Group) AbandonInterruptedSearches() ([]Nomination, error) {
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}

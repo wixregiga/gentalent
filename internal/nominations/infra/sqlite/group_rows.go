@@ -10,32 +10,41 @@ import (
 	"gentalent/internal/nominations/domain"
 )
 
-func loadGroupRows(ctx context.Context, tx *sql.Tx) ([]domain.Person, []domain.Nomination, []domain.Shame, []domain.NameFix, []domain.WhoSearch, []domain.SameCheck, error) {
+func loadGroupRows(ctx context.Context, tx *sql.Tx) ([]domain.Person, []domain.Nomination, []domain.Shame, []domain.NameFix,
+	[]domain.WhoSearch, []domain.SameCheck, []domain.AwardShow, []domain.FaceOff, error) {
 	persons, err := loadPersons(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, nil, nil, err
 	}
 	nominations, err := loadNominations(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, nil, nil, err
 	}
 	shames, err := loadShames(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, nil, nil, err
 	}
 	nameFixes, err := loadNameFixes(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, nil, nil, err
 	}
 	whoSearches, err := loadWhoSearches(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, nil, nil, err
 	}
 	sameChecks, err := loadSameChecks(ctx, tx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, err
+		return nil, nil, nil, nil, nil, nil, nil, nil, err
 	}
-	return persons, nominations, shames, nameFixes, whoSearches, sameChecks, nil
+	awardShows, err := loadAwardShows(ctx, tx)
+	if err != nil {
+		return nil, nil, nil, nil, nil, nil, nil, nil, err
+	}
+	faceOffs, err := loadFaceOffs(ctx, tx)
+	if err != nil {
+		return nil, nil, nil, nil, nil, nil, nil, nil, err
+	}
+	return persons, nominations, shames, nameFixes, whoSearches, sameChecks, awardShows, faceOffs, nil
 }
 
 func loadNominations(ctx context.Context, tx *sql.Tx) ([]domain.Nomination, error) {
@@ -149,7 +158,8 @@ func loadShames(ctx context.Context, tx *sql.Tx) ([]domain.Shame, error) {
 }
 
 func saveGroupRows(ctx context.Context, tx *sql.Tx, persons []domain.Person, nominations []domain.Nomination, shames []domain.Shame,
-	nameFixes []domain.NameFix, whoSearches []domain.WhoSearch, sameChecks []domain.SameCheck, group *domain.Group) error {
+	nameFixes []domain.NameFix, whoSearches []domain.WhoSearch, sameChecks []domain.SameCheck, awardShows []domain.AwardShow,
+	faceOffs []domain.FaceOff, group *domain.Group) error {
 	if err := savePersons(ctx, tx, persons, group.Persons()); err != nil {
 		return err
 	}
@@ -182,7 +192,13 @@ func saveGroupRows(ctx context.Context, tx *sql.Tx, persons []domain.Person, nom
 	if err := saveWhoSearches(ctx, tx, whoSearches, group.WhoSearches()); err != nil {
 		return err
 	}
-	return saveSameChecks(ctx, tx, sameChecks, group.SameChecks())
+	if err := saveSameChecks(ctx, tx, sameChecks, group.SameChecks()); err != nil {
+		return err
+	}
+	if err := saveAwardShows(ctx, tx, awardShows, group.AwardShows()); err != nil {
+		return err
+	}
+	return saveFaceOffs(ctx, tx, faceOffs, group.FaceOffs())
 }
 
 func saveNomination(ctx context.Context, tx *sql.Tx, was domain.Nomination, existed bool, after domain.Nomination) error {

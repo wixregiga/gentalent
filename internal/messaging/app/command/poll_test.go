@@ -59,6 +59,8 @@ func (p *pollStore) ReplyTag(_ context.Context, id string) (string, bool, error)
 		return "", true, nil
 	case "final-id":
 		return "announces/2", true, nil
+	case "faceoff-1-id":
+		return "faceoff/1", true, nil
 	}
 	return "", false, nil
 }
@@ -206,5 +208,23 @@ func TestALinkedBotReplyCarriesItsOutboxTag(t *testing.T) {
 	tagged, untagged := store.items[0].Message.Linked, store.items[1].Message.Linked
 	if !tagged.FromBot || tagged.Tag != "announces/2" || !untagged.FromBot || untagged.Tag != "" {
 		t.Fatalf("D35 a linked bot reply carries the tag of its outbox reply, got %+v and %+v", tagged, untagged)
+	}
+}
+
+func TestPollerResolvesKnownReplyTagWhenRetrieveFails(t *testing.T) {
+	at := time.Now().UTC()
+	group := domain.Group{ChatID: "group", AccountID: "account", Owner: "alex", Members: []string{"alex", "blair"}}
+	vote := domain.Message{ID: "vote", ChatID: "group", AccountID: "account", Sender: "blair", SentAt: at, Text: "!1", LinkedID: "faceoff-1-id"}
+	store := &pollStore{baseline: port.Baseline{Cursor: "start", ArmedAt: at}}
+	p := Poller{
+		Platform: pollPlatform{pages: map[string]port.Page{"start": {Messages: []domain.Message{vote}}}},
+		Store:    store, Group: group,
+	}
+	if err := p.Poll(t.Context()); err != nil || len(store.items) != 1 {
+		t.Fatalf("poll = %+v, %v", store.items, err)
+	}
+	linked := store.items[0].Message.Linked
+	if linked == nil || !linked.Missing || !linked.FromBot || linked.Tag != "faceoff/1" {
+		t.Fatalf("expected missing linked reply to preserve stored outbox tag faceoff/1, got %+v", linked)
 	}
 }

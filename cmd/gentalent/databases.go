@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -112,14 +113,38 @@ func openWorker(ctx context.Context, cfg groupConfig, live bool, now func() time
 	if gifDir == "" {
 		gifDir = filepath.Join(cfg.MediaDir, "shame-gifs")
 	}
-	w.bot = chat.NewBot(cfg.chat(now), chat.Ports{
+	chatCfg := cfg.chat(now)
+	chatCfg.MediaDir = workerMediaDir(cfg.MediaDir, paths.nominations, live)
+	chatCfg.AwardMediaDir = awardMediaDir(cfg.MediaDir, paths.nominations, live)
+	w.bot = chat.NewBot(chatCfg, chat.Ports{
 		Groups:    store,
 		Outbox:    store,
 		Feedback:  store,
 		Gifs:      files.NewGifBank(gifDir),
+		Cards:     files.NewAwardCardMaker(),
 		ReadPorts: readPorts(nsqlite.NewReader(readSide)),
 	})
 	return w, nil
+}
+
+func workerMediaDir(mediaDir, nominationsDB string, live bool) string {
+	if mediaDir == "" {
+		return ""
+	}
+	mode := "dry-run"
+	if live {
+		mode = "live"
+	}
+	sum := sha256.Sum256([]byte(filepath.Clean(nominationsDB)))
+	return filepath.Join(mediaDir, "workspaces", fmt.Sprintf("%s-%x", mode, sum))
+}
+
+func awardMediaDir(mediaDir, nominationsDB string, live bool) string {
+	root := workerMediaDir(mediaDir, nominationsDB, live)
+	if root == "" {
+		return ""
+	}
+	return filepath.Join(root, "awards")
 }
 
 func readPorts(reader nsqlite.Reader) chat.ReadPorts {
@@ -144,7 +169,10 @@ func openNominationsReader(ctx context.Context, cfg groupConfig, live bool) (*ch
 	if err != nil {
 		return nil, nil, err
 	}
-	return chat.NewReader(cfg.chat(time.Now), readPorts(nsqlite.NewReader(db))), closers{db.Close}, nil
+	chatCfg := cfg.chat(time.Now)
+	chatCfg.MediaDir = workerMediaDir(cfg.MediaDir, path, live)
+	chatCfg.AwardMediaDir = awardMediaDir(cfg.MediaDir, path, live)
+	return chat.NewReader(chatCfg, readPorts(nsqlite.NewReader(db))), closers{db.Close}, nil
 }
 
 func openMessaging(ctx context.Context, path string, access sqlitedb.Access) (*msqlite.Store, closers, error) {

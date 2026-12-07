@@ -17,7 +17,7 @@ func locked(number domain.NominationNumber, person domain.Person, nominator memb
 	return nomination
 }
 
-var severalAtOnce = domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}
+var severalAtOnce = domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
 
 func TestCertifiedByUnanimousYes(t *testing.T) {
 	group := newGroup(t, severalAtOnce, locked(1, ada, alex, domain.Yes, today), locked(2, grace, alex, domain.No, today))
@@ -57,7 +57,7 @@ func TestFinalizedOnlyWhenAllVotesAreIn(t *testing.T) {
 		t.Fatalf("B80 a bare !final with nothing open is silent, got %+v, %v", got, err)
 	}
 
-	four, err := domain.NewGroup("group-four", []domain.MemberID{alex.ID, blair.ID, casey.ID, devon.ID}, severalAtOnce, nil, nil, nil, nil, nil, nil)
+	four, err := domain.NewGroup("group-four", []domain.MemberID{alex.ID, blair.ID, casey.ID, devon.ID}, severalAtOnce, nil, nil, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("four-member group: %v", err)
 	}

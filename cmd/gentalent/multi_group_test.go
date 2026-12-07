@@ -22,26 +22,26 @@ import (
 	aidomain "gentalent/internal/ai/domain"
 	"gentalent/internal/ai/infra/programs"
 	aiport "gentalent/internal/ai/port"
-	mdomain "gentalent/internal/messaging/domain"
 	mcommand "gentalent/internal/messaging/app/command"
+	mdomain "gentalent/internal/messaging/domain"
 	"gentalent/internal/nominations/delivery/chat"
 )
 
 func writeMultiGroupConfig(t *testing.T, dir string, change func(map[string]any)) string {
 	t.Helper()
 	values := map[string]any{
-		"beeper_url":                   "http://localhost:23373",
-		"account_id":                   "acct-default",
-		"owner_id":                     alexID,
-		"token_file":                   "secret/beeper.token",
-		"media_dir":                    ".state/media",
-		"photo_layout":                 "stitched",
-		"announce_reaction_votes":      true,
-		"group_open_nomination_limit":  2,
-		"allow_renomination":           true,
-		"who_search_daily_limit":       5,
-		"photo_search_workers":         2,
-		"ai_providers":                 []map[string]string{{"cli": "codex", "model": "test"}},
+		"beeper_url":                  "http://localhost:23373",
+		"account_id":                  "acct-default",
+		"owner_id":                    alexID,
+		"token_file":                  "secret/beeper.token",
+		"media_dir":                   ".state/media",
+		"photo_layout":                "stitched",
+		"announce_reaction_votes":     true,
+		"group_open_nomination_limit": 2,
+		"allow_renomination":          true,
+		"who_search_daily_limit":      5,
+		"photo_search_workers":        2,
+		"ai_providers":                []map[string]string{{"cli": "codex", "model": "test"}},
 		"groups": []map[string]any{
 			{
 				"name":                 "alpha",
@@ -335,8 +335,8 @@ func TestConcurrentEnginesIsolateStateAndMediaWhileSharingWorkerCap(t *testing.T
 		t.Fatalf("timed out waiting for %d photos in %s; got %+v", aidomain.PhotoCount, wantDir, fc.delivered())
 	}
 
-	waitPhotos(chats[0], filepath.Join("groups", "alpha", "nominations", "1-ada-lovelace"))
-	waitPhotos(chats[1], filepath.Join("groups", "beta", "nominations", "1-ada-lovelace"))
+	waitPhotos(chats[0], filepath.Join(workerMediaDir(groups[0].MediaDir, groups[0].NominationsDatabase, true), "nominations", "1-ada-lovelace"))
+	waitPhotos(chats[1], filepath.Join(workerMediaDir(groups[1].MediaDir, groups[1].NominationsDatabase, true), "nominations", "1-ada-lovelace"))
 
 	chats[0].say(blairID, "!!Y 1")
 	chats[0].say(alexID, "!final 1")
@@ -664,5 +664,55 @@ func TestMultiGroupCLICommands(t *testing.T) {
 	code, _, errs = gentalent(t, "--config", configPath, "resolve-send", "--live", "--group", "alpha", "--not-delivered", "missing-key")
 	if code != 1 || strings.Contains(errs, "requires --group") {
 		t.Fatalf("resolve-send --group alpha: code=%d errs=%q", code, errs)
+	}
+}
+
+func TestGroupsShareOneChampionMediaWorkerCapAndEachPostsItsOwnChampion(t *testing.T) {
+	portrait := newPortraitAgent()
+	championSlots := make(chan struct{}, 1)
+	bots := make([]*testBot, 2)
+	for i := range bots {
+		cfg := awardConfig(t)
+		clock := &testClock{now: armedAt}
+		bots[i] = startBotWithOptions(t, cfg, newFakeChat(cfg.group(), armedAt), newBlockingAgent(), botOptions{
+			now: clock.Now, portrait: portrait, championSlots: championSlots,
+		})
+		crownedShow(t, bots[i], clock)
+	}
+	before := []int{len(bots[0].chat.delivered()), len(bots[1].chat.delivered())}
+	done := make(chan error, len(bots))
+	for _, b := range bots {
+		go func() { done <- b.engine.once(t.Context()) }()
+	}
+	first := bots[0].waitPortrait(portrait)
+	select {
+	case second := <-portrait.started:
+		t.Fatalf("a second group's champion media started past the shared cap: %s and %s", first, second)
+	case <-time.After(200 * time.Millisecond):
+	}
+	portrait.release <- struct{}{}
+	second := bots[1].waitPortrait(portrait)
+	if first == second {
+		t.Fatalf("each group's champion media works in its own media folder: %s", first)
+	}
+	portrait.release <- struct{}{}
+	for range bots {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runs, _, most := portrait.counts(); runs != 2 || most != 1 {
+		t.Fatalf("two champions, one at a time: %d runs, %d at once", runs, most)
+	}
+	for i, b := range bots {
+		var posted []string
+		for _, reply := range b.sentSince(before[i]) {
+			if reply.Attachment != "" {
+				posted = append(posted, reply.Attachment)
+			}
+		}
+		if len(posted) != 1 || !strings.HasPrefix(posted[0], b.cfg.MediaDir) {
+			t.Fatalf("group %d posts only its own champion media: %q", i, posted)
+		}
 	}
 }

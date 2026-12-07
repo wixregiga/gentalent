@@ -106,7 +106,11 @@ func (p Poller) linked(ctx context.Context, id string) (*domain.Linked, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		return &domain.Linked{ID: id, Missing: true}, nil
+		tag, known, tagErr := p.Store.ReplyTag(ctx, id)
+		if tagErr != nil {
+			return nil, tagErr
+		}
+		return &domain.Linked{ID: id, Missing: true, FromBot: known, Tag: tag}, nil
 	}
 	own, tag, err := p.fromBot(ctx, raw)
 	if err != nil {

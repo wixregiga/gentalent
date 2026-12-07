@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -20,11 +21,15 @@ type fakePorts struct {
 	nameFixes   []domain.NameFix
 	whoSearches []domain.WhoSearch
 	sameChecks  []domain.SameCheck
+	awardShows  []domain.AwardShow
+	faceOffs    []domain.FaceOff
 	handled     map[string]bool
 	outbox      []port.Reply
 	relayed     map[string]bool
-	feedback    []port.Feedback
-	gifs        []string
+	feedback      []port.Feedback
+	gifs          []string
+	standingCalls int
+	applyCalls    int
 }
 
 func newFakePorts(t *testing.T, members []domain.MemberID, settings domain.Settings) *fakePorts {
@@ -33,7 +38,7 @@ func newFakePorts(t *testing.T, members []domain.MemberID, settings domain.Setti
 
 func (f *fakePorts) group() *domain.Group {
 	f.t.Helper()
-	group, err := domain.NewGroup("group-test", f.members, f.settings, f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks)
+	group, err := domain.NewGroup("group-test", f.members, f.settings, f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks, f.awardShows, f.faceOffs)
 	if err != nil {
 		f.t.Fatalf("load the Group: %v", err)
 	}
@@ -64,13 +69,15 @@ func (f *fakePorts) Apply(_ context.Context, messageID string, change port.Chang
 	if f.handled[messageID] {
 		return nil
 	}
+	f.applyCalls++
 	group := f.group()
 	replies, err := change(group)
 	if err != nil {
 		return err
 	}
 	f.claim(messageID)
-	f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks = group.Persons(), group.Nominations(), group.Shames(), group.NameFixes(), group.WhoSearches(), group.SameChecks()
+	f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks, f.awardShows, f.faceOffs =
+		group.Persons(), group.Nominations(), group.Shames(), group.NameFixes(), group.WhoSearches(), group.SameChecks(), group.AwardShows(), group.FaceOffs()
 	f.queue(replies)
 	return nil
 }
@@ -131,6 +138,7 @@ func (f *fakePorts) name(id domain.PersonID) string {
 }
 
 func (f *fakePorts) Standing(context.Context) (port.Standing, error) {
+	f.standingCalls++
 	var standing port.Standing
 	latest := map[domain.PersonID]domain.Nomination{}
 	var order []domain.PersonID
@@ -184,6 +192,84 @@ func (f *fakePorts) Standing(context.Context) (port.Standing, error) {
 			standing.Rejected = append(standing.Rejected, f.name(id))
 		}
 	}
+	group := f.group()
+	if active, ok := group.ActiveAwardShow(); ok {
+		remaining := 0
+		for _, faceOff := range group.FaceOffsOf(active.Number) {
+			if faceOff.Undecided() {
+				remaining++
+			}
+		}
+		view := &port.AwardShowView{
+			Number:            active.Number,
+			Kind:              active.Kind,
+			Period:            active.Period,
+			Pacing:            active.Pacing,
+			RemainingFaceOffs: remaining,
+		}
+		if open, ok := group.OpenFaceOff(); ok {
+			first, _ := group.CanonicalPerson(open.First)
+			second, _ := group.CanonicalPerson(open.Second)
+			standing.OpenFaceOff = &port.FaceOffView{
+				Number:     open.Number,
+				Show:       open.Show,
+				Round:      open.Round,
+				FirstName:  first.Name,
+				SecondName: second.Name,
+				Votes:      maps.Clone(open.Votes),
+				OpenedAt:   open.OpenedAt,
+				AllVotedAt: open.AllVotedAt,
+			}
+		} else if waiting, ok := group.WaitingFaceOff(); ok {
+			view.WaitingToOpen = true
+			view.NextScheduledAt = waiting.ScheduledAt
+		}
+		standing.ActiveAwardShow = view
+	}
+	standing.ChampionCounts = map[string]int{}
+	shows := group.AwardShows()
+	standing.HasAwardShowHistory = len(shows) > 0
+	for _, show := range shows {
+		if show.ChampionMedia == domain.ChampionMediaCreating {
+			standing.ChampionMediaCreating = append(standing.ChampionMediaCreating, show.Number)
+		}
+		if show.ChampionMedia == domain.ChampionMediaRequested {
+			standing.ChampionMediaRequested = append(standing.ChampionMediaRequested, show.Number)
+		}
+		if show.Status != domain.AwardShowActive && show.Kind != domain.AwardAllTime {
+			key := port.PeriodKey{Kind: show.Kind, Period: show.Period}
+			if !slices.Contains(standing.SettledPeriods, key) {
+				standing.SettledPeriods = append(standing.SettledPeriods, key)
+			}
+		}
+		if show.Status != domain.AwardShowCompleted {
+			continue
+		}
+		if show.Kind != domain.AwardAllTime {
+			standing.CompletedPeriods = append(standing.CompletedPeriods, port.PeriodKey{Kind: show.Kind, Period: show.Period})
+		}
+		if show.Champion != "" {
+			if champ, ok := group.CanonicalPerson(show.Champion); ok {
+				standing.ChampionCounts[champ.Name]++
+				standing.RecentChampions = append(standing.RecentChampions, port.ChampionView{
+					Show:       show.Number,
+					Kind:       show.Kind,
+					Period:     show.Period,
+					PersonName: champ.Name,
+					EndedAt:    show.EndedAt,
+				})
+			}
+		}
+	}
+	slices.SortFunc(standing.RecentChampions, func(a, b port.ChampionView) int {
+		if !a.EndedAt.Equal(b.EndedAt) {
+			if b.EndedAt.After(a.EndedAt) {
+				return 1
+			}
+			return -1
+		}
+		return int(b.Show - a.Show)
+	})
 	return standing, nil
 }
 

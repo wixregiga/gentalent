@@ -70,6 +70,8 @@ func (b *Bot) help(ctx context.Context, from Member, msg Message, match []string
 			"Finish early: !final (nominator) · !final 12",
 			"Status: !gtstatus",
 			"Lists: !gtlist · !gtlist losers",
+			"Award shows: !gtawards · !gtawards next · !gtawards champions",
+			fmt.Sprintf("Face-off vote: %s1 first · %s2 second · %s0 clear", v, v, v),
 			who,
 			"Shame: reply to a message with !gtshame reason, or !gtshame @Name reason",
 			"Ideas for the bot: !gtfeedback your idea",

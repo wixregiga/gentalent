@@ -20,12 +20,13 @@ func (b *Bot) status(ctx context.Context, from Member, msg Message, match []stri
 
 func (r *Reader) statusText(standing port.Standing) string {
 	record := fmt.Sprintf("Record: %d certified, %d rejected", len(standing.Certified), len(standing.Rejected))
+	award := r.awardStatusSummary(standing)
 	if len(standing.Open) == 0 {
 		last := ""
 		if standing.Latest.Number != 0 {
 			last = fmt.Sprintf("Last: %s (#%d), %s", literal(standing.Latest.Person), standing.Latest.Number, standing.Latest.Status)
 		}
-		return sections(lines("No vote right now", last, record), lines(r.config.nominateUsage(), "More: !gtlist · !gthelp"))
+		return sections(lines("No vote right now", last, record), award, lines(r.config.nominateUsage(), "More: !gtlist · !gthelp"))
 	}
 	summary := make([]string, 0, len(standing.Open))
 	var finish []string
@@ -48,7 +49,7 @@ func (r *Reader) statusText(standing port.Standing) string {
 		}
 		keys = append(keys, "Add photos: "+addCmd+" "+literal(only.Person))
 	}
-	return sections(lines(append(summary, record)...), lines(append(append(keys, finish...), "More: !gtlist · !gthelp")...))
+	return sections(lines(append(summary, record)...), award, lines(append(append(keys, finish...), "More: !gtlist · !gthelp")...))
 }
 
 func (r *Reader) openLine(open port.NominationView) string {

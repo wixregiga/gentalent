@@ -20,10 +20,12 @@ type Group struct {
 	nameFixes   []NameFix
 	whoSearches []WhoSearch
 	sameChecks  []SameCheck
+	awardShows  []AwardShow
+	faceOffs    []FaceOff
 }
 
 func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Person, nominations []Nomination, shames []Shame,
-	nameFixes []NameFix, whoSearches []WhoSearch, sameChecks []SameCheck) (*Group, error) {
+	nameFixes []NameFix, whoSearches []WhoSearch, sameChecks []SameCheck, awardShows []AwardShow, faceOffs []FaceOff) (*Group, error) {
 	if settings.SamePersonMode == "" {
 		settings.SamePersonMode = SameModeOff
 	}
@@ -32,6 +34,27 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 	}
 	if settings.WhoNominateWindow < 0 {
 		return nil, WhoNominateWindowBelowZero{Value: settings.WhoNominateWindow}
+	}
+	if settings.AwardShowPacing == "" {
+		settings.AwardShowPacing = AwardPacingRandom
+	}
+	if settings.AwardShowPacing != AwardPacingRandom && settings.AwardShowPacing != AwardPacingImmediate {
+		return nil, InvalidAwardShowPacing{Value: settings.AwardShowPacing}
+	}
+	if settings.AwardShowTiebreak == "" {
+		settings.AwardShowTiebreak = TiebreakCreator
+	}
+	if settings.AwardShowTiebreak != TiebreakCreator && settings.AwardShowTiebreak != TiebreakCoinFlip {
+		return nil, InvalidTiebreakPolicy{Value: settings.AwardShowTiebreak}
+	}
+	if settings.AwardShowPacingSpan < 0 {
+		return nil, AwardShowPacingSpanBelowZero{Value: settings.AwardShowPacingSpan}
+	}
+	if settings.AwardShowPacingSpan == 0 {
+		settings.AwardShowPacingSpan = DefaultAwardShowPacingSpan
+	}
+	if settings.Timezone == nil {
+		settings.Timezone = time.UTC
 	}
 	group := &Group{
 		id:          id,
@@ -43,6 +66,8 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 		nameFixes:   cloneFixes(nameFixes),
 		whoSearches: slices.Clone(whoSearches),
 		sameChecks:  cloneSameChecks(sameChecks),
+		awardShows:  cloneAwardShows(awardShows),
+		faceOffs:    cloneFaceOffs(faceOffs),
 	}
 	named := map[Spelling]PersonID{}
 	for _, person := range persons {
@@ -99,6 +124,9 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 	slices.SortFunc(group.nameFixes, func(a, b NameFix) int { return int(a.Number - b.Number) })
 	slices.SortFunc(group.whoSearches, func(a, b WhoSearch) int { return int(a.Number - b.Number) })
 	slices.SortFunc(group.sameChecks, func(a, b SameCheck) int { return int(a.Number - b.Number) })
+	if err := group.loadAwardShows(); err != nil {
+		return nil, err
+	}
 	if err := errors.Join(
 		group.EnsureGroupHasAtLeastTwoMembers(),
 		group.EnsureNominationLimitNotLessThanOne(),
@@ -111,6 +139,10 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 		group.EnsureSamePersonAgreementPercentageWithinRange(),
 		group.EnsureSamePersonWindowAtLeastOneHour(),
 		group.EnsureWhoNominateDelayNotNegative(),
+		group.EnsureOneActiveAwardShowPerGroup(),
+		group.EnsureOneOpenFaceOffPerAwardShow(),
+		group.EnsureOneCompletedAwardShowPerPeriod(),
+		group.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}
@@ -315,6 +347,8 @@ func (g *Group) clone() *Group {
 	copied.nameFixes = cloneFixes(g.nameFixes)
 	copied.whoSearches = slices.Clone(g.whoSearches)
 	copied.sameChecks = cloneSameChecks(g.sameChecks)
+	copied.awardShows = cloneAwardShows(g.awardShows)
+	copied.faceOffs = cloneFaceOffs(g.faceOffs)
 	return &copied
 }
 
