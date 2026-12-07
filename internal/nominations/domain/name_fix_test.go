@@ -10,7 +10,7 @@ import (
 
 func fixing(percentage int) domain.Settings {
 	return domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, AllowRenomination: true,
-		AllowNameFixes: true, NameFixAgreementPercentage: percentage, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour}
+		AllowNameFixes: true, NameFixAgreementPercentage: percentage, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
 }
 
 var misspelled = domain.Person{ID: "adalovelase", Name: "Ada Lovelase"}
@@ -115,7 +115,7 @@ func TestOnePendingNameFixPerPerson(t *testing.T) {
 	if _, err := domain.NewGroup("group-test", memberIDs, fixing(100), personsOf(history), history, nil, []domain.NameFix{
 		{Number: 1, Nomination: 1, Person: misspelled.ID, Status: domain.NameFixPending},
 		{Number: 2, Nomination: 1, Person: misspelled.ID, Status: domain.NameFixPending},
-	}, nil, nil); !errors.As(err, new(domain.Refusal)) {
+	}, nil, nil, nil, nil); !errors.As(err, new(domain.Refusal)) {
 		t.Fatalf("a Group loaded with two pending fixes for one Person: %v", err)
 	}
 	if _, err := group.StopNameFix(alex.ID, first.Nomination, today); err != nil {

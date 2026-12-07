@@ -21,7 +21,7 @@ var (
 	start  = time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
 )
 
-var oneAtATime = domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, WhoNominateDelay: 30 * time.Second, WhoNominateWindow: 24 * time.Hour}
+var oneAtATime = domain.Settings{GroupOpenNominationLimit: 1, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, WhoNominateDelay: 30 * time.Second, WhoNominateWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
 
 type harness struct {
 	t       *testing.T

@@ -73,13 +73,14 @@ func (n *Nomination) exhibit(text string) {
 	n.Exhibits = append(n.Exhibits, string(runes))
 }
 
-func record(votes *map[MemberID]Vote, member MemberID, vote Vote) {
-	if vote == NotVoted {
+func record[V comparable](votes *map[MemberID]V, member MemberID, vote V) {
+	var none V
+	if vote == none {
 		delete(*votes, member)
 		return
 	}
 	if *votes == nil {
-		*votes = map[MemberID]Vote{}
+		*votes = map[MemberID]V{}
 	}
 	(*votes)[member] = vote
 }

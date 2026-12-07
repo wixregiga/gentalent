@@ -17,17 +17,25 @@ type FinishSameCheck struct {
 	At       time.Time
 }
 
+type FinishSameCheckOutcome struct {
+	Check domain.SameCheckNumber
+	Award domain.AwardMergeEffects
+}
+
 type FinishSameCheckHandler struct {
 	Groups port.GroupStore
 }
 
-func (h FinishSameCheckHandler) Handle(ctx context.Context, cmd FinishSameCheck, present port.Present[domain.SameCheck]) error {
+func (h FinishSameCheckHandler) Handle(ctx context.Context, cmd FinishSameCheck, present port.Present[FinishSameCheckOutcome]) error {
 	return h.Groups.Apply(ctx, "", func(group *domain.Group) ([]port.Reply, error) {
+		show, active := group.ActiveAwardShow()
+		faceOffs := group.FaceOffsOf(show.Number)
+		var err error
 		if cmd.Done {
-			check, err := group.ResolveSameCheck(cmd.Number, cmd.Same, cmd.Reason, cmd.Provider, cmd.At)
-			return present(group, check, err)
+			_, err = group.ResolveSameCheck(cmd.Number, cmd.Same, cmd.Reason, cmd.Provider, cmd.At)
+		} else {
+			_, err = group.FailSameCheck(cmd.Number, cmd.At)
 		}
-		check, err := group.FailSameCheck(cmd.Number, cmd.At)
-		return present(group, check, err)
+		return present(group, FinishSameCheckOutcome{Check: cmd.Number, Award: group.AwardEffectsSince(show, active, faceOffs)}, err)
 	})
 }

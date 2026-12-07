@@ -45,7 +45,7 @@ func TestAWhoSearchAnswersBesideTheLaneWithOnePhoto(t *testing.T) {
 	if strings.Contains(answerText.Text, "example.test") {
 		t.Fatalf("the source link stays out of the reply: %q", answerText.Text)
 	}
-	if answerPhoto.Text != "" || !strings.Contains(answerPhoto.Attachment, filepath.Join("media", "who", "1")) || answerPhoto.Tag != "who-photo/1" {
+	if answerPhoto.Text != "" || !strings.Contains(answerPhoto.Attachment, filepath.Join(workerMediaDir(b.cfg.MediaDir, b.cfg.NominationsDatabase, true), "who", "1")) || answerPhoto.Tag != "who-photo/1" {
 		t.Fatalf("one photo from the search's own folder is attached separately: %+v", answerPhoto)
 	}
 	if photos := b.photoReplies(); photos != 1 {

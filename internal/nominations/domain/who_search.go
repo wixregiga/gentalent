@@ -101,6 +101,10 @@ func (g *Group) SearchWho(by MemberID, description string, at time.Time) (WhoSea
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return WhoSearch{}, err
 	}
@@ -129,6 +133,10 @@ func (g *Group) ClaimWhoSearches() ([]WhoSearch, error) {
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}
@@ -163,6 +171,10 @@ func (g *Group) ReceivePublicFigure(number WhoSearchNumber, figure PublicFigure)
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return WhoSearch{}, err
 	}
@@ -189,6 +201,10 @@ func (g *Group) FindNoOne(number WhoSearchNumber) (WhoSearch, error) {
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return WhoSearch{}, err
 	}
@@ -215,6 +231,10 @@ func (g *Group) FailWhoSearch(number WhoSearchNumber) (WhoSearch, error) {
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return WhoSearch{}, err
 	}
@@ -243,6 +263,10 @@ func (g *Group) AbandonInterruptedWhoSearches() ([]WhoSearch, error) {
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}
@@ -293,6 +317,10 @@ func (g *Group) CountWhoReactions(number WhoSearchNumber, reactions map[MemberID
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return err
 	}
@@ -353,6 +381,10 @@ func (g *Group) NominateLikedWhoSearches(at time.Time) ([]WhoNominationOutcome, 
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}

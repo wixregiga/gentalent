@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"gentalent/internal/nominations/app/query"
@@ -33,6 +34,18 @@ type NominationRecord struct {
 }
 
 func NewReader(config Config, ports ReadPorts) *Reader {
+	if config.AwardChampionMediaMode == "" {
+		config.AwardChampionMediaMode = "ai_portrait"
+	}
+	if config.RandSeed == nil {
+		now := config.Now
+		config.RandSeed = func() int64 {
+			if now != nil {
+				return now().UnixNano()
+			}
+			return time.Now().UnixNano()
+		}
+	}
 	return &Reader{
 		config:      config,
 		standing:    query.StandingHandler{Reader: ports.Standing},
@@ -46,6 +59,80 @@ func NewReader(config Config, ports ReadPorts) *Reader {
 type WatchableWho struct {
 	Number    int
 	StartedAt time.Time
+}
+
+type PollSnapshot struct {
+	OpenAnnouncements      []int
+	PendingNameFixes       []int
+	PendingSameChecks      []int
+	WatchableWho           []WatchableWho
+	OpenFaceOff            int
+	OpenFaceOffOpenedAt    time.Time
+	OpenFaceOffAllVotedAt  time.Time
+	ActiveAwardShow        bool
+	WaitingFaceOff         bool
+	NextFaceOffAt          time.Time
+	ChampionMediaRequested []int
+	HasAwardShowHistory    bool
+	SettledPeriods         []port.PeriodKey
+}
+
+func (r *Reader) PollSnapshot(ctx context.Context) (PollSnapshot, error) {
+	standing, err := r.standing.Handle(ctx)
+	if err != nil {
+		return PollSnapshot{}, err
+	}
+	snapshot := PollSnapshot{
+		OpenAnnouncements:      make([]int, len(standing.Open)),
+		PendingNameFixes:       make([]int, len(standing.PendingFixes)),
+		PendingSameChecks:      make([]int, len(standing.PendingSameChecks)),
+		ChampionMediaRequested: make([]int, len(standing.ChampionMediaRequested)),
+		HasAwardShowHistory:    standing.HasAwardShowHistory,
+		SettledPeriods:         slices.Clone(standing.SettledPeriods),
+	}
+	for i, open := range standing.Open {
+		snapshot.OpenAnnouncements[i] = int(open.Number)
+	}
+	for i, number := range standing.PendingFixes {
+		snapshot.PendingNameFixes[i] = int(number)
+	}
+	for i, number := range standing.PendingSameChecks {
+		snapshot.PendingSameChecks[i] = int(number)
+	}
+	for i, number := range standing.ChampionMediaRequested {
+		snapshot.ChampionMediaRequested[i] = int(number)
+	}
+	if window := r.config.Settings.WhoNominateWindow; window > 0 {
+		now := r.config.Now()
+		for _, item := range standing.WatchableWho {
+			if now.Sub(item.StartedAt) <= window {
+				snapshot.WatchableWho = append(snapshot.WatchableWho, WatchableWho{Number: int(item.Number), StartedAt: item.StartedAt})
+			}
+		}
+	}
+	if standing.OpenFaceOff != nil {
+		snapshot.OpenFaceOff = int(standing.OpenFaceOff.Number)
+		snapshot.OpenFaceOffOpenedAt = standing.OpenFaceOff.OpenedAt
+		snapshot.OpenFaceOffAllVotedAt = standing.OpenFaceOff.AllVotedAt
+	}
+	if standing.ActiveAwardShow != nil {
+		snapshot.ActiveAwardShow = true
+		snapshot.WaitingFaceOff = standing.ActiveAwardShow.WaitingToOpen
+		snapshot.NextFaceOffAt = standing.ActiveAwardShow.NextScheduledAt
+	}
+	return snapshot, nil
+}
+
+func (r *Reader) ChampionMediaRunning(ctx context.Context) ([]int, error) {
+	standing, err := r.standing.Handle(ctx)
+	if err != nil {
+		return nil, err
+	}
+	running := make([]int, len(standing.ChampionMediaCreating))
+	for i, number := range standing.ChampionMediaCreating {
+		running[i] = int(number)
+	}
+	return running, nil
 }
 
 func (r *Reader) Unrelayed(ctx context.Context) ([]Reply, error) {

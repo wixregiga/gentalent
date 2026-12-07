@@ -27,14 +27,18 @@ type Member struct {
 type Config struct {
 	Members               []Member
 	Settings              domain.Settings
-	PhotoLayout           PhotoLayout
-	MediaDir              string
-	AnnounceReactionVotes bool
+	PhotoLayout            PhotoLayout
+	MediaDir               string
+	AwardMediaDir          string
+	AnnounceReactionVotes  bool
 	SingleBangAI          bool
 	SingleBangVotes       bool
-	LikeEmojis            []string
-	DislikeEmojis         []string
-	Now                   func() time.Time
+	LikeEmojis             []string
+	DislikeEmojis          []string
+	AwardChoiceEmojis      []string
+	AwardChampionMediaMode string
+	Now                    func() time.Time
+	RandSeed               func() int64
 }
 
 type Ports struct {
@@ -42,99 +46,127 @@ type Ports struct {
 	Outbox   port.Outbox
 	Feedback port.FeedbackStore
 	Gifs     port.GifBank
+	Cards    port.AwardCardMaker
 	ReadPorts
 }
 
 type Bot struct {
 	*Reader
-	nominate      command.NominateHandler
-	renominate    command.RenominateHandler
-	castVote      command.CastVoteHandler
-	finalize      command.FinalizeHandler
-	due           command.FinalizeDueHandler
-	reactions     command.CountReactionsHandler
-	shame         command.ShameHandler
-	proposeFixes  command.ProposeNameFixesHandler
-	answerFix     command.AnswerNameFixHandler
-	fixReactions  command.CountNameFixReactionsHandler
-	expireFixes   command.ExpireNameFixesHandler
-	proposeSame   command.ProposeSameCheckHandler
-	answerSame    command.AnswerSameCheckHandler
-	sameReactions command.CountSameCheckReactionsHandler
-	claimSame     command.ClaimSameChecksHandler
-	finishSame    command.FinishSameCheckHandler
-	abandonSame   command.AbandonInterruptedSameChecksHandler
-	expireSame    command.ExpireSameChecksHandler
-	claim         command.ClaimPhotoSearchesHandler
-	finish        command.FinishPhotoSearchHandler
-	abandon       command.AbandonInterruptedSearchesHandler
-	whoSearch     command.SearchWhoHandler
-	claimWho      command.ClaimWhoSearchesHandler
-	finishWho     command.FinishWhoSearchHandler
-	abandonWho    command.AbandonInterruptedWhoSearchesHandler
-	whoReactions  command.CountWhoReactionsHandler
-	nominateWho   command.NominateLikedWhoSearchesHandler
-	feedback      command.RecordFeedbackHandler
-	answer        command.AnswerHandler
-	relayed       command.MarkRelayedHandler
+	cards                port.AwardCardMaker
+	nominate             command.NominateHandler
+	renominate           command.RenominateHandler
+	castVote             command.CastVoteHandler
+	finalize             command.FinalizeHandler
+	due                  command.FinalizeDueHandler
+	reactions            command.CountReactionsHandler
+	shame                command.ShameHandler
+	proposeFixes         command.ProposeNameFixesHandler
+	answerFix            command.AnswerNameFixHandler
+	fixReactions         command.CountNameFixReactionsHandler
+	expireFixes          command.ExpireNameFixesHandler
+	proposeSame          command.ProposeSameCheckHandler
+	answerSame           command.AnswerSameCheckHandler
+	sameReactions        command.CountSameCheckReactionsHandler
+	claimSame            command.ClaimSameChecksHandler
+	finishSame           command.FinishSameCheckHandler
+	abandonSame          command.AbandonInterruptedSameChecksHandler
+	expireSame           command.ExpireSameChecksHandler
+	claim                command.ClaimPhotoSearchesHandler
+	finish               command.FinishPhotoSearchHandler
+	abandon              command.AbandonInterruptedSearchesHandler
+	whoSearch            command.SearchWhoHandler
+	claimWho             command.ClaimWhoSearchesHandler
+	finishWho            command.FinishWhoSearchHandler
+	abandonWho           command.AbandonInterruptedWhoSearchesHandler
+	whoReactions         command.CountWhoReactionsHandler
+	nominateWho          command.NominateLikedWhoSearchesHandler
+	startAwardShow       command.StartAwardShowHandler
+	autoStartAwardShow   command.AutoStartAwardShowHandler
+	cancelAwardShow      command.CancelAwardShowHandler
+	openDueFaceOff       command.OpenDueFaceOffHandler
+	summonNextFaceOff    command.SummonNextFaceOffHandler
+	castFaceOffVote      command.CastFaceOffVoteHandler
+	faceOffReactions     command.CountFaceOffReactionsHandler
+	closeDueFaceOff      command.CloseDueFaceOffHandler
+	claimChampionMedia   command.ClaimChampionMediaHandler
+	finishChampionMedia  command.FinishChampionMediaHandler
+	abandonChampionMedia command.AbandonInterruptedChampionMediaHandler
+	feedback             command.RecordFeedbackHandler
+	answer               command.AnswerHandler
+	relayed              command.MarkRelayedHandler
 }
 
 func NewBot(config Config, ports Ports) *Bot {
 	return &Bot{
-		Reader:        NewReader(config, ports.ReadPorts),
-		nominate:      command.NominateHandler{Groups: ports.Groups},
-		renominate:    command.RenominateHandler{Groups: ports.Groups},
-		castVote:      command.CastVoteHandler{Groups: ports.Groups},
-		finalize:      command.FinalizeHandler{Groups: ports.Groups},
-		due:           command.FinalizeDueHandler{Groups: ports.Groups},
-		reactions:     command.CountReactionsHandler{Groups: ports.Groups},
-		shame:         command.ShameHandler{Groups: ports.Groups, Gifs: ports.Gifs},
-		proposeFixes:  command.ProposeNameFixesHandler{Groups: ports.Groups},
-		answerFix:     command.AnswerNameFixHandler{Groups: ports.Groups},
-		fixReactions:  command.CountNameFixReactionsHandler{Groups: ports.Groups},
-		expireFixes:   command.ExpireNameFixesHandler{Groups: ports.Groups},
-		proposeSame:   command.ProposeSameCheckHandler{Groups: ports.Groups},
-		answerSame:    command.AnswerSameCheckHandler{Groups: ports.Groups},
-		sameReactions: command.CountSameCheckReactionsHandler{Groups: ports.Groups},
-		claimSame:     command.ClaimSameChecksHandler{Groups: ports.Groups},
-		finishSame:    command.FinishSameCheckHandler{Groups: ports.Groups},
-		abandonSame:   command.AbandonInterruptedSameChecksHandler{Groups: ports.Groups},
-		expireSame:    command.ExpireSameChecksHandler{Groups: ports.Groups},
-		claim:         command.ClaimPhotoSearchesHandler{Groups: ports.Groups},
-		finish:        command.FinishPhotoSearchHandler{Groups: ports.Groups},
-		abandon:       command.AbandonInterruptedSearchesHandler{Groups: ports.Groups},
-		whoSearch:     command.SearchWhoHandler{Groups: ports.Groups},
-		claimWho:      command.ClaimWhoSearchesHandler{Groups: ports.Groups},
-		finishWho:     command.FinishWhoSearchHandler{Groups: ports.Groups},
-		abandonWho:    command.AbandonInterruptedWhoSearchesHandler{Groups: ports.Groups},
-		whoReactions:  command.CountWhoReactionsHandler{Groups: ports.Groups},
-		nominateWho:   command.NominateLikedWhoSearchesHandler{Groups: ports.Groups},
-		feedback:      command.RecordFeedbackHandler{Feedback: ports.Feedback},
-		answer:        command.AnswerHandler{Outbox: ports.Outbox},
-		relayed:       command.MarkRelayedHandler{Outbox: ports.Outbox},
+		Reader:               NewReader(config, ports.ReadPorts),
+		cards:                ports.Cards,
+		nominate:             command.NominateHandler{Groups: ports.Groups},
+		renominate:           command.RenominateHandler{Groups: ports.Groups},
+		castVote:             command.CastVoteHandler{Groups: ports.Groups},
+		finalize:             command.FinalizeHandler{Groups: ports.Groups},
+		due:                  command.FinalizeDueHandler{Groups: ports.Groups},
+		reactions:            command.CountReactionsHandler{Groups: ports.Groups},
+		shame:                command.ShameHandler{Groups: ports.Groups, Gifs: ports.Gifs},
+		proposeFixes:         command.ProposeNameFixesHandler{Groups: ports.Groups},
+		answerFix:            command.AnswerNameFixHandler{Groups: ports.Groups},
+		fixReactions:         command.CountNameFixReactionsHandler{Groups: ports.Groups},
+		expireFixes:          command.ExpireNameFixesHandler{Groups: ports.Groups},
+		proposeSame:          command.ProposeSameCheckHandler{Groups: ports.Groups},
+		answerSame:           command.AnswerSameCheckHandler{Groups: ports.Groups},
+		sameReactions:        command.CountSameCheckReactionsHandler{Groups: ports.Groups},
+		claimSame:            command.ClaimSameChecksHandler{Groups: ports.Groups},
+		finishSame:           command.FinishSameCheckHandler{Groups: ports.Groups},
+		abandonSame:          command.AbandonInterruptedSameChecksHandler{Groups: ports.Groups},
+		expireSame:           command.ExpireSameChecksHandler{Groups: ports.Groups},
+		claim:                command.ClaimPhotoSearchesHandler{Groups: ports.Groups},
+		finish:               command.FinishPhotoSearchHandler{Groups: ports.Groups},
+		abandon:              command.AbandonInterruptedSearchesHandler{Groups: ports.Groups},
+		whoSearch:            command.SearchWhoHandler{Groups: ports.Groups},
+		claimWho:             command.ClaimWhoSearchesHandler{Groups: ports.Groups},
+		finishWho:            command.FinishWhoSearchHandler{Groups: ports.Groups},
+		abandonWho:           command.AbandonInterruptedWhoSearchesHandler{Groups: ports.Groups},
+		whoReactions:         command.CountWhoReactionsHandler{Groups: ports.Groups},
+		nominateWho:          command.NominateLikedWhoSearchesHandler{Groups: ports.Groups},
+		startAwardShow:       command.StartAwardShowHandler{Groups: ports.Groups},
+		autoStartAwardShow:   command.AutoStartAwardShowHandler{Groups: ports.Groups},
+		cancelAwardShow:      command.CancelAwardShowHandler{Groups: ports.Groups},
+		openDueFaceOff:       command.OpenDueFaceOffHandler{Groups: ports.Groups},
+		summonNextFaceOff:    command.SummonNextFaceOffHandler{Groups: ports.Groups},
+		castFaceOffVote:      command.CastFaceOffVoteHandler{Groups: ports.Groups},
+		faceOffReactions:     command.CountFaceOffReactionsHandler{Groups: ports.Groups},
+		closeDueFaceOff:      command.CloseDueFaceOffHandler{Groups: ports.Groups},
+		claimChampionMedia:   command.ClaimChampionMediaHandler{Groups: ports.Groups, Pending: ports.Standing},
+		finishChampionMedia:  command.FinishChampionMediaHandler{Groups: ports.Groups},
+		abandonChampionMedia: command.AbandonInterruptedChampionMediaHandler{Groups: ports.Groups},
+		feedback:             command.RecordFeedbackHandler{Feedback: ports.Feedback},
+		answer:               command.AnswerHandler{Outbox: ports.Outbox},
+		relayed:              command.MarkRelayedHandler{Outbox: ports.Outbox},
 	}
 }
 
 type route struct {
-	pattern *regexp.Regexp
-	run     func(b *Bot, ctx context.Context, from Member, msg Message, match []string) error
+	pattern     *regexp.Regexp
+	checkAwards bool
+	run         func(b *Bot, ctx context.Context, from Member, msg Message, match []string) error
 }
 
 var routes = []route{
-	{regexp.MustCompile(`(?i)^!{1,2}gthelp\s*$`), (*Bot).help},
-	{regexp.MustCompile(`(?i)^!{1,2}gtstatus\s*$`), (*Bot).status},
-	{regexp.MustCompile(`(?is)^!{1,2}gtlist(?:\s+(.*))?$`), (*Bot).list},
-	{regexp.MustCompile(`(?is)^!gtshame(?:\s+(.*))?$`), (*Bot).shameOver},
-	{regexp.MustCompile(`(?is)^!gt(feedback|suggest)(?:\s+(.*))?$`), (*Bot).recordFeedback},
-	{regexp.MustCompile(`(?is)^!{1,2}gtrenominate(?:\s.*)?$`), (*Bot).renominateAll},
-	{regexp.MustCompile(`(?is)^!{1,2}gtfix(yes|no)(?:\s+(.*))?$`), (*Bot).answerNameFix},
-	{regexp.MustCompile(`(?is)^!{1,2}gtfix(?:\s.*)?$`), (*Bot).proposeNameFixes},
-	{regexp.MustCompile(`(?is)^!{1,2}gtsame(yes|no)(?:\s+(.*))?$`), (*Bot).answerSameCheck},
-	{regexp.MustCompile(`(?is)^!{1,2}gtsame(?:\s.*)?$`), (*Bot).proposeSameCheck},
-	{regexp.MustCompile(`(?is)^(!{1,2})gtwho(?:\s+(.*))?$`), (*Bot).searchWho},
-	{regexp.MustCompile(`(?is)^!{1,2}gt(?:\s+(.*))?$`), (*Bot).nominateAll},
-	{regexp.MustCompile(`(?is)^(!{1,2})(?:yes|y|no|n|clear|c)(?:$|[\s!.,;:\-\x{2014}\x{2013}].*)$`), (*Bot).vote},
-	{regexp.MustCompile(`(?is)^!final(?:\s+(.*))?$`), (*Bot).final},
+	{pattern: regexp.MustCompile(`(?i)^!{1,2}gthelp\s*$`), run: (*Bot).help},
+	{pattern: regexp.MustCompile(`(?i)^!{1,2}gtstatus\s*$`), checkAwards: true, run: (*Bot).status},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtlist(?:\s+(.*))?$`), checkAwards: true, run: (*Bot).list},
+	{pattern: regexp.MustCompile(`(?is)^!gtshame(?:\s+(.*))?$`), run: (*Bot).shameOver},
+	{pattern: regexp.MustCompile(`(?is)^!gt(feedback|suggest)(?:\s+(.*))?$`), run: (*Bot).recordFeedback},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtrenominate(?:\s.*)?$`), run: (*Bot).renominateAll},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtfix(yes|no)(?:\s+(.*))?$`), run: (*Bot).answerNameFix},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtfix(?:\s.*)?$`), run: (*Bot).proposeNameFixes},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtsame(yes|no)(?:\s+(.*))?$`), run: (*Bot).answerSameCheck},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtsame(?:\s.*)?$`), run: (*Bot).proposeSameCheck},
+	{pattern: regexp.MustCompile(`(?is)^(!{1,2})gtwho(?:\s+(.*))?$`), run: (*Bot).searchWho},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtawards(?:\s+(.*))?$`), run: (*Bot).awardShow},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gt(?:\s+(.*))?$`), run: (*Bot).nominateAll},
+	{pattern: regexp.MustCompile(`(?is)^(!{1,2})(?:yes|y|no|n|clear|c)(?:$|[\s!.,;:\-\x{2014}\x{2013}].*)$`), run: (*Bot).vote},
+	{pattern: regexp.MustCompile(`(?is)^(!{1,2})(0|1|2)(?:\s|$)`), run: (*Bot).faceOffVote},
+	{pattern: regexp.MustCompile(`(?is)^!final(?:\s+(.*))?$`), run: (*Bot).final},
 }
 
 func (b *Bot) Handle(ctx context.Context, msg Message) error {
@@ -158,6 +190,11 @@ func (b *Bot) Handle(ctx context.Context, msg Message) error {
 	}
 	for _, r := range routes {
 		if match := r.pattern.FindStringSubmatch(text); match != nil {
+			if r.checkAwards {
+				if err := b.advanceDueFaceOffsFor(ctx, msg, now); err != nil {
+					return fmt.Errorf("handle message %s: %w", msg.ID, err)
+				}
+			}
 			if err := r.run(b, ctx, from, msg, match); err != nil {
 				return fmt.Errorf("handle message %s: %w", msg.ID, err)
 			}

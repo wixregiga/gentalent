@@ -16,22 +16,28 @@ type AnswerSameCheck struct {
 	At        time.Time
 }
 
-type AnswerSameResult struct {
+type AnswerSameCheckOutcome struct {
 	Check     domain.SameCheckNumber
 	IgnoredNo bool
+	Award     domain.AwardMergeEffects
 }
 
 type AnswerSameCheckHandler struct {
 	Groups port.GroupStore
 }
 
-func (h AnswerSameCheckHandler) Handle(ctx context.Context, cmd AnswerSameCheck, present port.Present[AnswerSameResult]) error {
+func (h AnswerSameCheckHandler) Handle(ctx context.Context, cmd AnswerSameCheck, present port.Present[AnswerSameCheckOutcome]) error {
 	return h.Groups.Apply(ctx, cmd.MessageID, func(group *domain.Group) ([]port.Reply, error) {
+		show, active := group.ActiveAwardShow()
+		faceOffs := group.FaceOffsOf(show.Number)
+		outcome := AnswerSameCheckOutcome{Check: cmd.Check}
+		var err error
 		if cmd.Agrees {
-			check, err := group.AgreeToSameCheck(cmd.By, cmd.Check, cmd.At)
-			return present(group, AnswerSameResult{Check: check.Number}, err)
+			_, err = group.AgreeToSameCheck(cmd.By, cmd.Check, cmd.At)
+		} else {
+			_, outcome.IgnoredNo, err = group.RejectSameCheck(cmd.By, cmd.Check, cmd.At)
 		}
-		check, ignoredNo, err := group.RejectSameCheck(cmd.By, cmd.Check, cmd.At)
-		return present(group, AnswerSameResult{Check: check.Number, IgnoredNo: ignoredNo}, err)
+		outcome.Award = group.AwardEffectsSince(show, active, faceOffs)
+		return present(group, outcome, err)
 	})
 }

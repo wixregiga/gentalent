@@ -20,7 +20,7 @@ func sameSettings(mode domain.SamePersonMode, percentage int) domain.Settings {
 		NameFixWindow:                 24 * time.Hour,
 		SamePersonMode:                mode,
 		SamePersonAgreementPercentage: percentage,
-		SamePersonWindow:              24 * time.Hour,
+		SamePersonWindow:              24 * time.Hour, FaceOffWindow: 24 * time.Hour,
 	}
 }
 
@@ -145,6 +145,8 @@ func TestMergedPersonKeepsEarlierStanding(t *testing.T) {
 		[]domain.NameFix{pendingFix},
 		nil,
 		nil,
+		nil,
+		nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -264,7 +266,7 @@ func TestDuplicateNominatorNoNeverStopsSameCheck(t *testing.T) {
 			{ID: graceAlt.ID, Name: graceAlt.Name, Spellings: []domain.Spelling{spelling(graceAlt.Name)}},
 		},
 		[]domain.Nomination{finalized(1, remy, domain.Certified), open(3, graceAlt, blair)},
-		nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -305,7 +307,7 @@ func TestSameCheckStoppedWhenAgreementIsOutOfReach(t *testing.T) {
 			{ID: adaAlt.ID, Name: adaAlt.Name, Spellings: []domain.Spelling{spelling(adaAlt.Name)}},
 		},
 		[]domain.Nomination{finalized(1, ada, domain.Certified), open(2, adaAlt, blair)},
-		nil, nil, nil, nil,
+		nil, nil, nil, nil, nil, nil,
 	)
 	if err != nil {
 		t.Fatal(err)

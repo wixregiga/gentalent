@@ -41,12 +41,14 @@ func (b *Bot) proposeSameCheck(ctx context.Context, from Member, msg Message, ma
 		return b.say(ctx, msg, problem)
 	}
 	cmd := command.ProposeSameCheck{MessageID: msg.ID, By: from.ID, First: first, Second: second, At: b.config.Now()}
-	return b.proposeSame.Handle(ctx, cmd, present(b, msg.ID, nil, func(w wording, check domain.SameCheck) []port.Reply {
+	return b.proposeSame.Handle(ctx, cmd, present(b, msg.ID, nil, func(w wording, res command.ProposeSameCheckOutcome) []port.Reply {
+		check, _ := w.group.SameCheck(res.Check)
 		tag := ""
 		if check.Pending() {
 			tag = fmt.Sprintf("same/%d", check.Number)
 		}
-		return []port.Reply{{Text: w.sameProposed(check), Tag: tag}}
+		replies := []port.Reply{{Text: w.sameProposed(check), Tag: tag}}
+		return append(replies, w.awardMergeReplies(res.Award)...)
 	}))
 }
 
@@ -79,9 +81,10 @@ func (b *Bot) answerSameCheck(ctx context.Context, from Member, msg Message, mat
 		number = domain.SameCheckNumber(n)
 	}
 	cmd := command.AnswerSameCheck{MessageID: msg.ID, By: from.ID, Check: number, Agrees: agrees, At: b.config.Now()}
-	return b.answerSame.Handle(ctx, cmd, present(b, msg.ID, nil, func(w wording, res command.AnswerSameResult) []port.Reply {
+	return b.answerSame.Handle(ctx, cmd, present(b, msg.ID, nil, func(w wording, res command.AnswerSameCheckOutcome) []port.Reply {
 		check, _ := w.group.SameCheck(res.Check)
-		return []port.Reply{{Text: w.sameAnswered(check, from, res.IgnoredNo)}}
+		replies := []port.Reply{{Text: w.sameAnswered(check, from, res.IgnoredNo)}}
+		return append(replies, w.awardMergeReplies(res.Award)...)
 	}))
 }
 
@@ -122,8 +125,10 @@ func (b *Bot) ReceiveSame(ctx context.Context, result SameResult) error {
 		Provider: result.Provider,
 		At:       b.config.Now(),
 	}
-	return b.finishSame.Handle(ctx, cmd, present(b, fmt.Sprintf("same-result/%d", number), nil, func(w wording, check domain.SameCheck) []port.Reply {
-		return []port.Reply{{Text: w.sameFinished(check)}}
+	return b.finishSame.Handle(ctx, cmd, present(b, fmt.Sprintf("same-result/%d", number), nil, func(w wording, res command.FinishSameCheckOutcome) []port.Reply {
+		check, _ := w.group.SameCheck(res.Check)
+		replies := []port.Reply{{Text: w.sameFinished(check)}}
+		return append(replies, w.awardMergeReplies(res.Award)...)
 	}))
 }
 

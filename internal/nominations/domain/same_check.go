@@ -154,6 +154,10 @@ func (g *Group) ProposeSameCheck(by MemberID, first, second Ref, at time.Time) (
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return SameCheck{}, err
 	}
@@ -190,6 +194,10 @@ func (g *Group) ClaimSameChecks() ([]SameCheck, error) {
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}
@@ -220,6 +228,10 @@ func (g *Group) ResolveSameCheck(number SameCheckNumber, same bool, reason, prov
 			next.EnsureSamePersonAgreementPercentageWithinRange(),
 			next.EnsureSamePersonWindowAtLeastOneHour(),
 			next.EnsureWhoNominateDelayNotNegative(),
+			next.EnsureOneActiveAwardShowPerGroup(),
+			next.EnsureOneOpenFaceOffPerAwardShow(),
+			next.EnsureOneCompletedAwardShowPerPeriod(),
+			next.EnsureFaceOffWindowAtLeastOneHour(),
 		); err != nil {
 			return SameCheck{}, err
 		}
@@ -255,6 +267,10 @@ func (g *Group) ResolveSameCheck(number SameCheckNumber, same bool, reason, prov
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return SameCheck{}, err
 	}
@@ -283,6 +299,10 @@ func (g *Group) FailSameCheck(number SameCheckNumber, at time.Time) (SameCheck, 
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return SameCheck{}, err
 	}
@@ -312,6 +332,10 @@ func (g *Group) AbandonInterruptedSameChecks(at time.Time) ([]SameCheck, error) 
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}
@@ -346,6 +370,10 @@ func (g *Group) AgreeToSameCheck(by MemberID, number SameCheckNumber, at time.Ti
 			next.EnsureSamePersonAgreementPercentageWithinRange(),
 			next.EnsureSamePersonWindowAtLeastOneHour(),
 			next.EnsureWhoNominateDelayNotNegative(),
+			next.EnsureOneActiveAwardShowPerGroup(),
+			next.EnsureOneOpenFaceOffPerAwardShow(),
+			next.EnsureOneCompletedAwardShowPerPeriod(),
+			next.EnsureFaceOffWindowAtLeastOneHour(),
 		); err != nil {
 			return SameCheck{}, err
 		}
@@ -379,6 +407,10 @@ func (g *Group) AgreeToSameCheck(by MemberID, number SameCheckNumber, at time.Ti
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return SameCheck{}, err
 	}
@@ -424,6 +456,10 @@ func (g *Group) RejectSameCheck(by MemberID, number SameCheckNumber, at time.Tim
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return SameCheck{}, false, err
 	}
@@ -481,6 +517,10 @@ func (g *Group) CountSameCheckReactions(number SameCheckNumber, reactions map[Me
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}
@@ -510,6 +550,10 @@ func (g *Group) ExpireSameChecks(now time.Time) ([]SameCheck, error) {
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}
@@ -796,6 +840,7 @@ func (g *Group) mergePersons(original, duplicate PersonID, current SameCheckNumb
 			check.EndedAt = at
 		}
 	}
+	g.mergeAwardEntrants(at)
 }
 
 func (g *Group) sameIndex(number SameCheckNumber) (int, bool) {

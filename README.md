@@ -22,6 +22,9 @@ Replies come from the account paired with Beeper, prefixed `@gentalent-bot says:
 | `!gtshame [nominee] [reason]` as a reply | Shame the author of that message, quoting it, with a GIF. One shame given per nominee each. |
 | `!gtshame @Name [nominee] [reason]` | The same, by tag. The nominee defaults to the latest one. |
 | `!gtwho description` / `!!gtwho description` | Ask who someone is (`!gtwho` enabled when `single_bang_ai: true`). AI answers with one public figure, a short blurb and one photo, and says whether they are already in GenTalent. If the searcher likes the text or photo answer and keeps that same like unchanged for `who_nominate_delay_seconds` (default `30`s) within `who_nominate_hours` (default `24`h), the bot automatically nominates them with AI photos. Limited per Member by `who_search_daily_limit`. |
+| `!gtawards` / `!gtawards status` | Award show status: the open face-off, its votes and when it closes. `!gtawards champions` lists past Champions. |
+| `!gtawards month [YYYY-MM]` / `!gtawards year [YYYY]` / `!gtawards all` | Start an award show over that period's certified nominees (last month or last year by default). Monthly and yearly shows also start themselves once the period ends (`awards_auto_monthly`, `awards_auto_yearly`). `!gtawards next` opens the next face-off early; `!gtawards cancel` stops the show. |
+| `!1` / `!2` / `!0` (and `!!1` / `!!2` / `!!0`, or `!gtawards clear`) | Vote for face-off contestant #1 or #2, or clear your vote. Choice reactions (`1️⃣` / `2️⃣`, set by `awards_choice_emojis`) on the face-off count the same way. The Champion gets a crowned portrait. |
 | `!gtfeedback idea` / `!gtsuggest idea` | Log an idea for the bot. Read them with `go run ./cmd/gentalent feedback --live`. |
 
 Messages from outside the configured groups and rosters, and edited, deleted or hidden
@@ -65,13 +68,11 @@ ship deploys the branch first and moves `main` to it only once the bot stays up.
 
 A deploy runs the Go tests in a scratch checkout and `doctor --contract` against the real
 Beeper API. It refuses a commit whose startup script does not run `.live/bin/gentalent`. It
-refuses while a photo search, a who search, or an AI same-person check is running (`gentalent busy` says),
+refuses while a photo search, a who search, an AI same-person check, or a Champion's media is running (`gentalent busy` says),
 because a restart would abandon it. It refuses while `.live` has local changes (anything `git -C .live status`
 shows), because a checkout keeps them and the bot would run code no test saw. It backs up
 both databases into `.state/backups/` with `gentalent backup`, pins `.live`, installs the
-binary the tests ran against as `.live/bin/gentalent` and restarts. If the bot doesn't stay
-up, it puts `.live` and its binary back on the previous commit. `scripts/deploy-test.sh` runs
-the real deploy script in a throwaway repository to prove each refusal.
+binary the tests ran against as `.live/bin/gentalent` and restarts. If the bot doesn't stay up, it puts `.live` and its binary back on the previous commit. Failed migrating deploys automatically restore their paired pre-deploy checkpoint (`gentalent restore --live --if-newer-schema`); manually rolling back past a schema migration after a successful release requires stopping the bot and explicitly restoring a pre-migration backup (`gentalent restore --live --label <label>`) before running `mise run deploy <commit>`. `scripts/deploy-test.sh` runs the real deploy script in a throwaway repository to prove each refusal.
 
 It refuses commits from before `.live` existed, because their startup script runs the
 working tree.
@@ -90,8 +91,8 @@ not a database viewer on Windows: recent changes sit in `.state/nominations.sqli
 ## Working on it
 
 The bot is the Go program in `cmd/gentalent` (`doc/architecture.md` is the map).
-`go run ./cmd/gentalent` lists its subcommands; `busy` exits non-zero while a photo search, who search, or AI same-person check
-is running, `who "description"` runs one who search with your AI subscriptions and prints the
+`go run ./cmd/gentalent` lists its subcommands; `busy` exits non-zero while a photo search, who search, AI same-person check,
+or champion media job is running, `who "description"` runs one who search with your AI subscriptions and prints the
 answer without touching the ballot or the chat, and `backup --live --label NAME` copies both databases into `backups/` beside them.
 The bot keeps two databases per group (`nominations_database` and `messaging_database` in
 `config.json`, defaulting to `.state/nominations.sqlite3` and `.state/messaging.sqlite3` for
@@ -115,8 +116,15 @@ lapses), `same_person_mode` (`"ai"`, `"vote"`, or `"off"`; default `"ai"`),
 `who_search_daily_limit` (5, the who searches each Member may start in any
 24 hours; 0 turns them off), `who_nominate_delay_seconds` (30, dwell time on a like before
 a who answer is nominated), `who_nominate_hours` (24; 0 turns off like-to-nominate),
+`timezone` (an IANA zone for award periods and schedules; empty uses the machine's zone),
+`awards_auto_monthly` and `awards_auto_yearly` (true), `awards_pacing` (`"random"` spreads
+face-offs over `awards_pacing_days`, 28; `"immediate"` opens each as the last closes),
+`awards_face_off_hours` (24), `awards_tiebreak` (`"creator"`, the `owner_id`'s vote, or `"coin_flip"`),
+`awards_choice_emojis` (`["1️⃣", "2️⃣"]`), `awards_champion_media_mode` (`"ai_portrait"` searches
+for a portrait with the AI providers; `"crowned_photo"` crowns the Champion's best nomination photo),
 and `photo_search_workers` (3, the concurrent searches it runs per worker pool); a nomination limit below one, a negative who search limit or delay/window, a
-percentage outside 1 to 100, invalid `same_person_mode`, blank/overlapping reaction emojis, or a window under an hour refuses to start. `mise run test` runs the Go suite and the deploy and ship script checks.
+percentage outside 1 to 100, invalid `same_person_mode`, blank/overlapping reaction emojis, a window under an hour, an unknown
+`timezone`, award pacing, tiebreak or media mode, or anything but two distinct `awards_choice_emojis` refuses to start. `mise run test` runs the Go suite and the deploy and ship script checks.
 
 Changes happen in T3 Code worktree threads, each with a pull request, and ship from the main
 checkout with `mise run ship <branch>`, which marks the PR merged. Commits and pushes are scanned for personal data and secrets

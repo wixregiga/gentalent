@@ -65,7 +65,7 @@ func TestWhoSearchesWithinDailyLimit(t *testing.T) {
 func TestPublicFigureSpelledAsAPersonIsThatPerson(t *testing.T) {
 	fixed := domain.Person{ID: ada.ID, Name: ada.Name, Spellings: []domain.Spelling{spelling("Ada Lovelase"), spelling(ada.Name)}}
 	cast[ada.ID] = ada
-	group, err := domain.NewGroup("group-test", memberIDs, whoLimit(5), []domain.Person{fixed}, []domain.Nomination{finalized(4, ada, domain.Certified)}, nil, nil, nil, nil)
+	group, err := domain.NewGroup("group-test", memberIDs, whoLimit(5), []domain.Person{fixed}, []domain.Nomination{finalized(4, ada, domain.Certified)}, nil, nil, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

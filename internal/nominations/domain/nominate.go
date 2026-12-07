@@ -82,6 +82,10 @@ func (g *Group) Nominate(by MemberID, candidates []Candidate, at time.Time) ([]N
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}
@@ -131,6 +135,10 @@ func (g *Group) Renominate(by MemberID, candidates []Candidate, at time.Time) ([
 		next.EnsureSamePersonAgreementPercentageWithinRange(),
 		next.EnsureSamePersonWindowAtLeastOneHour(),
 		next.EnsureWhoNominateDelayNotNegative(),
+		next.EnsureOneActiveAwardShowPerGroup(),
+		next.EnsureOneOpenFaceOffPerAwardShow(),
+		next.EnsureOneCompletedAwardShowPerPeriod(),
+		next.EnsureFaceOffWindowAtLeastOneHour(),
 	); err != nil {
 		return nil, err
 	}

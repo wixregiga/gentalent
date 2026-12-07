@@ -318,6 +318,10 @@ func groupBusy(ctx context.Context, g groupConfig, live bool) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
+	champions, err := nominations.ChampionMediaRunning(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var running []string
 	if len(photos) > 0 {
 		running = append(running, "photo searches for nominations "+numbered(photos))
@@ -327,6 +331,9 @@ func groupBusy(ctx context.Context, g groupConfig, live bool) ([]string, error) 
 	}
 	if len(same) > 0 {
 		running = append(running, "same checks "+numbered(same))
+	}
+	if len(champions) > 0 {
+		running = append(running, "champion media for award shows "+numbered(champions))
 	}
 	return running, nil
 }

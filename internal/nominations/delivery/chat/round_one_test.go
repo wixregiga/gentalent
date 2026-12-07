@@ -9,7 +9,7 @@ import (
 )
 
 func severalOpen(group, member int) domain.Settings {
-	return domain.Settings{GroupOpenNominationLimit: group, MemberOpenNominationLimit: member, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, WhoNominateDelay: 30 * time.Second, WhoNominateWindow: 24 * time.Hour}
+	return domain.Settings{GroupOpenNominationLimit: group, MemberOpenNominationLimit: member, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, WhoNominateDelay: 30 * time.Second, WhoNominateWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
 }
 
 func TestScenarioANominationBeyondTheGroupLimitIsRefused(t *testing.T) {

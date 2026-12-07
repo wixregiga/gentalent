@@ -20,6 +20,7 @@ type Quoted struct {
 	Missing       bool
 	HasAttachment bool
 	Announces     int
+	FaceOff       int
 }
 
 type Reply struct {

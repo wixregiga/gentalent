@@ -75,6 +75,7 @@ func TestMigrationFourUpgradesV3DatabaseAndPreservesData(t *testing.T) {
 	if err := db.QueryRow("PRAGMA user_version").Scan(&version); err != nil || version != 4 {
 		t.Fatalf("expected schema version 4, got %d (%v)", version, err)
 	}
+	migrateBetween(t, db, 4, len(migrations))
 	s := settings
 	s.SamePersonMode = domain.SameModeAI
 	store, err := sqlite.NewStore(context.Background(), db, "group-test", members, s)

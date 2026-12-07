@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -41,12 +45,26 @@ func (c *fakeChat) say(sender, text string) string {
 }
 
 func (c *fakeChat) reply(sender, text, linkedID string) string {
+	return c.replyAt(sender, text, linkedID, time.Time{})
+}
+
+func (c *fakeChat) sayAt(sender, text string, at time.Time) string {
+	return c.replyAt(sender, text, "", at)
+}
+
+func (c *fakeChat) replyAt(sender, text, linkedID string, at time.Time) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	sentAt := at
+	if sentAt.IsZero() {
+		sentAt = c.tick()
+	} else {
+		c.clock = sentAt
+	}
 	id := fmt.Sprintf("member-message-%d", len(c.log)+1)
 	c.log = append(c.log, mdomain.Message{
 		ID: id, ChatID: c.group.ChatID, AccountID: c.group.AccountID, Sender: sender, Text: text,
-		SortKey: strconv.Itoa(len(c.log)), SentAt: c.tick(), LinkedID: linkedID,
+		SortKey: strconv.Itoa(len(c.log)), SentAt: sentAt, LinkedID: linkedID,
 	})
 	return id
 }
@@ -76,6 +94,12 @@ func (c *fakeChat) unreadable(messageID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.unread[messageID] = true
+}
+
+func (c *fakeChat) readable(messageID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.unread, messageID)
 }
 
 func (c *fakeChat) delivered() []mdomain.Outgoing {
@@ -112,7 +136,7 @@ func (c *fakeChat) Retrieve(ctx context.Context, id string) (mdomain.Message, er
 	}
 	for _, message := range c.log {
 		if message.ID == id {
-			message.Reactions = c.reactions[id]
+			message.Reactions = slices.Clone(c.reactions[id])
 			return message, nil
 		}
 	}
@@ -256,4 +280,159 @@ func (copyingImages) Optimize(ctx context.Context, source, destination string) e
 
 func (copyingImages) Stitch(ctx context.Context, photos []string, destination string) error {
 	return os.WriteFile(destination, []byte(strings.Join(photos, "|")), 0o600)
+}
+
+type portraitAgent struct {
+	started  chan string
+	release  chan struct{}
+	mu       sync.Mutex
+	runs     int
+	canceled int
+	inFlight int
+	most     int
+}
+
+func newPortraitAgent() *portraitAgent {
+	return &portraitAgent{started: make(chan string, 10), release: make(chan struct{})}
+}
+
+func (a *portraitAgent) FindPortrait(ctx context.Context, task aiport.Task) (aidomain.ChampionPortraitAnswer, error) {
+	a.mu.Lock()
+	a.runs++
+	a.inFlight++
+	a.most = max(a.most, a.inFlight)
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.inFlight--
+		a.mu.Unlock()
+	}()
+	if err := os.MkdirAll(task.Raw, 0o700); err != nil {
+		return aidomain.ChampionPortraitAnswer{}, err
+	}
+	a.started <- task.Folder
+	select {
+	case <-a.release:
+	case <-ctx.Done():
+		a.mu.Lock()
+		a.canceled++
+		a.mu.Unlock()
+		return aidomain.ChampionPortraitAnswer{}, ctx.Err()
+	}
+	if err := writeTestJPEG(filepath.Join(task.Raw, "champion.jpg")); err != nil {
+		return aidomain.ChampionPortraitAnswer{}, err
+	}
+	return aidomain.NewChampionPortraitAnswer(true, "champion.jpg", "https://example.test/portrait", "A fictional portrait.")
+}
+
+func (a *portraitAgent) counts() (runs, canceled, most int) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.runs, a.canceled, a.most
+}
+
+func writeTestJPEG(path string) error {
+	img := image.NewRGBA(image.Rect(0, 0, 96, 128))
+	for y := range 128 {
+		for x := range 96 {
+			img.Set(x, y, color.RGBA{R: uint8(x * 2), G: uint8(y * 2), B: 120, A: 255})
+		}
+	}
+	file, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := jpeg.Encode(file, img, nil); err != nil {
+		file.Close()
+		return err
+	}
+	return file.Close()
+}
+
+type recordingCreator struct {
+	mu       sync.Mutex
+	subjects []aidomain.ChampionSubject
+}
+
+func (c *recordingCreator) Create(ctx context.Context, subject aidomain.ChampionSubject) (aidomain.ChampionMediaResult, error) {
+	c.mu.Lock()
+	c.subjects = append(c.subjects, subject)
+	c.mu.Unlock()
+	if err := os.MkdirAll(subject.Dir, 0o700); err != nil {
+		return aidomain.ChampionMediaResult{}, err
+	}
+	if err := writeTestJPEG(subject.PortraitPath()); err != nil {
+		return aidomain.ChampionMediaResult{}, err
+	}
+	return aidomain.ChampionMediaResult{Path: subject.PortraitPath(), Provider: "recorded"}, nil
+}
+
+func (c *recordingCreator) created() []aidomain.ChampionSubject {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.subjects)
+}
+
+type testClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *testClock) advance(by time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(by)
+}
+
+func (c *testClock) set(at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = at
+}
+
+type gatedReader struct {
+	*fakeChat
+	mu      sync.Mutex
+	want    int
+	arrived int
+	gate    chan struct{}
+}
+
+func newGatedReader(chat *fakeChat) *gatedReader {
+	return &gatedReader{fakeChat: chat}
+}
+
+func (r *gatedReader) expectTogether(want int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.want, r.arrived, r.gate = want, 0, make(chan struct{})
+}
+
+func (r *gatedReader) Retrieve(ctx context.Context, id string) (mdomain.Message, error) {
+	r.mu.Lock()
+	gate := r.gate
+	waiting := gate != nil && r.arrived < r.want
+	if waiting {
+		r.arrived++
+		if r.arrived == r.want {
+			close(gate)
+		}
+	}
+	r.mu.Unlock()
+	if waiting {
+		select {
+		case <-gate:
+		case <-time.After(5 * time.Second):
+			return mdomain.Message{}, errors.New("reaction fetches ran one at a time")
+		case <-ctx.Done():
+			return mdomain.Message{}, ctx.Err()
+		}
+	}
+	return r.fakeChat.Retrieve(ctx, id)
 }

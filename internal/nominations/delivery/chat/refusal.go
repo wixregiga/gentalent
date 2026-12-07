@@ -117,6 +117,59 @@ func (w wording) refusal(r domain.Refusal) (string, bool) {
 		return w.pendingSameCheck(r.SameCheck), true
 	case domain.NoPendingSameCheck:
 		return fmt.Sprintf("No same check #%d is waiting.", r.SameCheck), true
+	case domain.OneActiveAwardShowPerGroup:
+		if show, ok := w.group.AwardShow(r.AwardShow); ok {
+			return fmt.Sprintf("An award show is already running (%s). Check !gtawards or cancel it with !gtawards cancel.", awardShowTitle(show.Kind, show.Period)), true
+		}
+		return "An award show is already running. Check !gtawards.", true
+	case domain.OneOpenFaceOffPerAwardShow:
+		if faceOff, ok := w.group.FaceOff(r.FaceOff); ok {
+			return fmt.Sprintf("A face-off is already open: #1 %s vs #2 %s. Vote with %s1 or %s2.", w.canonicalPerson(faceOff.First), w.canonicalPerson(faceOff.Second), v, v), true
+		}
+		return "A face-off is already open. Check !gtawards.", true
+	case domain.OneCompletedAwardShowPerPeriod:
+		if show, ok := w.group.AwardShow(r.AwardShow); ok && show.Champion != "" {
+			return fmt.Sprintf("%s already crowned a Champion: %s.", awardShowTitle(show.Kind, show.Period), w.canonicalPerson(show.Champion)), true
+		}
+		if r.Period != "" {
+			return fmt.Sprintf("The %s award show already finished.", literal(r.Period)), true
+		}
+		return "That award show period already finished.", true
+	case domain.AwardShowNeedsAtLeastTwoEntrants:
+		if r.Room == 1 {
+			return "An award show needs at least 2 eligible certified Generational Talents (only 1 is eligible).", true
+		}
+		return fmt.Sprintf("An award show needs at least 2 eligible certified Generational Talents (%d eligible).", r.Room), true
+	case domain.AwardShowEntersOnlyCertifiedPersons:
+		return "Only certified Generational Talents can enter an award show.", true
+	case domain.YearlyAwardShowEntersMonthlyChampions:
+		return "A yearly award show only enters that year's completed monthly Champions.", true
+	case domain.OnDemandAwardShowStartedOnlyByCreator:
+		if creator := w.group.Creator(); creator != "" {
+			return fmt.Sprintf("Only %s can start an award show.", w.member(creator)), true
+		}
+		return "Only the Group creator can start an award show.", true
+	case domain.AwardShowCancelledOnlyByCreator:
+		if creator := w.group.Creator(); creator != "" {
+			return fmt.Sprintf("Only %s can cancel an award show.", w.member(creator)), true
+		}
+		return "Only the Group creator can cancel an award show.", true
+	case domain.ScheduledFaceOffOpensWhenDue:
+		return "The next face-off isn't scheduled to open yet. Send !gtawards next to open it now.", true
+	case domain.FaceOffVotesChangeUntilClose:
+		return "Voting on this face-off is closed.", true
+	case domain.NoActiveAwardShow:
+		return "No award show is running right now.", true
+	case domain.NoOpenFaceOff:
+		return "No face-off is open right now. Check !gtawards or send !gtawards next.", true
+	case domain.NoWaitingFaceOff:
+		return "No face-off is waiting to open right now.", true
+	case domain.AwardShowNotReady:
+		return "The next face-off isn't ready yet.", true
+	case domain.FaceOffClosedWhenDue:
+		return "The current face-off isn't due to close yet.", true
+	case domain.ChampionMediaCreatedAtMostOncePerAwardShow:
+		return "Champion media was already created for that award show.", true
 	}
 	return "", false
 }
