@@ -59,6 +59,11 @@ contexts:
               One head-to-head matchup between two Persons inside an AwardShow,
               decided by Group Member votes.
             identity: FaceOffNumber
+          Case:
+            definition: >-
+              A Member's request for AI to make the case between two Persons,
+              with concise reasoning and photos.
+            identity: CaseNumber
         invariants:
           nomination-limit-not-less-than-one:
             statement: Every nomination limit a Group sets is at least one.
@@ -464,6 +469,25 @@ contexts:
             statement: An AwardShow's champion media is created at most once.
             verified_by:
               - internal/nominations/domain/award_show_test.go:TestChampionMediaCreatedAtMostOncePerAwardShow
+          face-off-case-only-when-group-allows:
+            on: RequestFaceOffCase
+            statement: >-
+              A FaceOff Case is requested only when the Group allows FaceOff
+              cases.
+            verified_by:
+              - internal/nominations/domain/case_test.go:TestFaceOffCaseOnlyWhenGroupAllows
+          face-off-case-only-while-open:
+            on: RequestFaceOffCase
+            statement: A FaceOff Case is requested only while a FaceOff is open.
+            verified_by:
+              - internal/nominations/domain/case_test.go:TestFaceOffCaseOnlyWhileOpen
+          face-off-case-made-at-most-once:
+            on: RequestFaceOffCase
+            statement: >-
+              A FaceOff gets at most one Case, allowing a retry only after a
+              failed or interrupted attempt.
+            verified_by:
+              - internal/nominations/domain/case_test.go:TestFaceOffCaseMadeAtMostOnce
     value_objects:
       CertificationStatus:
         definition: >-
@@ -522,8 +546,8 @@ contexts:
   ai:
     definition: >-
       AI agents that do work for the Group, finding a Person's photos, who a
-      description fits, whether two Persons are the same, and a Champion's
-      portrait.
+      description fits, whether two Persons are the same, a Champion's portrait,
+      and making the case between two Persons.
 relations:
   - from: messaging
     to: nominations
@@ -537,4 +561,5 @@ relations:
     kind: customer_supplier
     description: >-
       AI finds a Person's photos, who a description fits, whether two Persons
-      are the same, and a Champion's portrait when the nomination process asks.
+      are the same, a Champion's portrait, and makes the case between two
+      Persons when the nomination process asks.

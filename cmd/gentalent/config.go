@@ -59,6 +59,8 @@ type config struct {
 	AwardsTiebreak               string                `json:"awards_tiebreak"`
 	AwardsChoiceEmojis           []string              `json:"awards_choice_emojis"`
 	AwardsChampionMediaMode      string                `json:"awards_champion_media_mode"`
+	AwardsMakeCase               bool                  `json:"awards_make_case"`
+	AwardsCaseProviders          []configProvider      `json:"awards_case_providers"`
 	folder                       string
 }
 
@@ -99,6 +101,7 @@ type configGroupOverride struct {
 	AwardsTiebreak               *string           `json:"awards_tiebreak"`
 	AwardsChoiceEmojis           *[]string         `json:"awards_choice_emojis"`
 	AwardsChampionMediaMode      *string           `json:"awards_champion_media_mode"`
+	AwardsMakeCase               *bool             `json:"awards_make_case"`
 }
 
 type groupConfig struct {
@@ -143,6 +146,7 @@ type groupConfig struct {
 	AwardsTiebreak               string
 	AwardsChoiceEmojis           []string
 	AwardsChampionMediaMode      string
+	AwardsMakeCase               bool
 }
 
 type configMember struct {
@@ -204,6 +208,7 @@ func loadConfig(path string) (config, error) {
 		AwardsFaceOffHours:           24,
 		AwardsTiebreak:               string(domain.TiebreakCreator),
 		AwardsChampionMediaMode:      championPortraitMode,
+		AwardsMakeCase:               true,
 	}
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		var wrongType *json.UnmarshalTypeError
@@ -333,6 +338,7 @@ func (c config) flatGroup() groupConfig {
 		AwardsTiebreak:               c.AwardsTiebreak,
 		AwardsChoiceEmojis:           slices.Clone(c.AwardsChoiceEmojis),
 		AwardsChampionMediaMode:      c.AwardsChampionMediaMode,
+		AwardsMakeCase:               c.AwardsMakeCase,
 	}
 }
 
@@ -443,6 +449,7 @@ func (c config) resolveGroups() ([]groupConfig, error) {
 			AwardsTiebreak:               orDefault(g.AwardsTiebreak, c.AwardsTiebreak),
 			AwardsChoiceEmojis:           orDefaultSlice(g.AwardsChoiceEmojis, c.AwardsChoiceEmojis),
 			AwardsChampionMediaMode:      orDefault(g.AwardsChampionMediaMode, c.AwardsChampionMediaMode),
+			AwardsMakeCase:               orDefault(g.AwardsMakeCase, c.AwardsMakeCase),
 		})
 	}
 	return resolved, nil
@@ -712,6 +719,7 @@ func (g groupConfig) settings() domain.Settings {
 		AwardShowTiebreak:             domain.TiebreakPolicy(g.AwardsTiebreak),
 		AwardShowAutoMonthly:          g.AwardsAutoMonthly,
 		AwardShowAutoYearly:           g.AwardsAutoYearly,
+		AllowFaceOffCase:              g.AwardsMakeCase,
 		Timezone:                      g.location(),
 	}
 }
@@ -748,6 +756,40 @@ func (c config) providers(only string) ([]aidomain.Provider, error) {
 		return nil, fmt.Errorf("%s is not listed in ai_providers in config.json", only)
 	}
 	return providers, nil
+}
+
+func (c config) caseProviders(only string) ([]aidomain.Provider, error) {
+	base, err := c.providers(only)
+	if err != nil {
+		return nil, err
+	}
+	if only != "" {
+		return base, nil
+	}
+	var ordered []aidomain.Provider
+	add := func(p aidomain.Provider) {
+		if !slices.Contains(ordered, p) {
+			ordered = append(ordered, p)
+		}
+	}
+	if len(c.AwardsCaseProviders) > 0 {
+		for _, provider := range c.AwardsCaseProviders {
+			add(aidomain.Provider{CLI: provider.CLI, Model: provider.Model})
+		}
+		for _, provider := range base {
+			add(provider)
+		}
+		return ordered, nil
+	}
+	for _, provider := range base {
+		if provider.CLI == "agy" {
+			add(provider)
+		}
+	}
+	for _, provider := range base {
+		add(provider)
+	}
+	return ordered, nil
 }
 
 func (g groupConfig) pollEvery() time.Duration {

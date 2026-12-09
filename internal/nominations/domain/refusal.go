@@ -78,6 +78,9 @@ const (
 	NoOpenFaceOff                              Rule = "no-open-face-off"
 	NoWaitingFaceOff                           Rule = "no-waiting-face-off"
 	AwardShowNotReady                          Rule = "award-show-not-ready"
+	FaceOffCaseOnlyWhenGroupAllows             Rule = "face-off-case-only-when-group-allows"
+	FaceOffCaseOnlyWhileOpen                   Rule = "face-off-case-only-while-open"
+	FaceOffCaseMadeAtMostOnce                  Rule = "face-off-case-made-at-most-once"
 )
 
 type Refusal struct {
@@ -92,6 +95,8 @@ type Refusal struct {
 	Next        time.Time
 	AwardShow   AwardShowNumber
 	FaceOff     FaceOffNumber
+	Case        CaseNumber
+	CaseStatus  CaseStatus
 	Period      string
 }
 

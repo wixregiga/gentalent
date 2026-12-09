@@ -97,6 +97,19 @@ func (r Reader) Standing(ctx context.Context) (port.Standing, error) {
 	if standing.SettledPeriods, err = r.periods(ctx, "status IN ('completed', 'cancelled')"); err != nil {
 		return port.Standing{}, err
 	}
+	hasCases, err := r.hasTable(ctx, "cases")
+	if err != nil {
+		return port.Standing{}, err
+	}
+	if !hasCases {
+		return standing, nil
+	}
+	if standing.CasesCreating, err = r.casesWithStatus(ctx, domain.CaseCreating); err != nil {
+		return port.Standing{}, err
+	}
+	if standing.CasesRequested, err = r.casesWithStatus(ctx, domain.CaseRequested); err != nil {
+		return port.Standing{}, err
+	}
 	return standing, nil
 }
 
@@ -214,6 +227,23 @@ func (r Reader) championMediaWithStatus(ctx context.Context, status domain.Champ
 		shows = append(shows, number)
 	}
 	return shows, rows.Err()
+}
+
+func (r Reader) casesWithStatus(ctx context.Context, status domain.CaseStatus) ([]domain.CaseNumber, error) {
+	rows, err := r.db.QueryContext(ctx, "SELECT number FROM cases WHERE status = ? ORDER BY number", status)
+	if err != nil {
+		return nil, fmt.Errorf("read %s cases: %w", status, err)
+	}
+	defer rows.Close()
+	var numbers []domain.CaseNumber
+	for rows.Next() {
+		var number domain.CaseNumber
+		if err := rows.Scan(&number); err != nil {
+			return nil, fmt.Errorf("read %s cases: %w", status, err)
+		}
+		numbers = append(numbers, number)
+	}
+	return numbers, rows.Err()
 }
 
 func (r Reader) champions(ctx context.Context, name func(domain.PersonID) string) (map[string]int, []port.ChampionView, error) {

@@ -14,7 +14,7 @@ import (
 	"gentalent/internal/nominations/port"
 )
 
-const awardShowUsage = "Award shows: !gtawards · !gtawards status · !gtawards next · !gtawards clear · !gtawards champions · !gtawards month [YYYY-MM] · !gtawards year [YYYY] · !gtawards all · !gtawards cancel"
+const awardShowUsage = "Award shows: !gtawards · !gtawards status · !gtawards case · !gtawards next · !gtawards clear · !gtawards champions · !gtawards month [YYYY-MM] · !gtawards year [YYYY] · !gtawards all · !gtawards cancel"
 
 type ChampionMediaJob struct {
 	Show          int
@@ -161,7 +161,18 @@ func (b *Bot) AbandonInterruptedChampionMedia(ctx context.Context) error {
 }
 
 func (b *Bot) awardShow(ctx context.Context, from Member, msg Message, match []string) error {
-	fields := strings.Fields(match[1])
+	bang := "!"
+	raw := ""
+	if len(match) > 2 {
+		bang = match[1]
+		raw = match[2]
+	} else if len(match) > 1 {
+		raw = match[1]
+	}
+	fields := strings.Fields(raw)
+	if len(fields) > 0 && strings.EqualFold(fields[0], "case") {
+		return b.requestCase(ctx, from, msg, bang, fields[1:])
+	}
 	if len(fields) > 0 && strings.EqualFold(fields[0], "clear") {
 		if len(fields) > 1 {
 			return b.say(ctx, msg, "Use !gtawards clear.")
@@ -804,7 +815,7 @@ func (r *Reader) awardShowStatusText(standing port.Standing) string {
 				),
 				lines(
 					fmt.Sprintf("Vote: %s1 or %s for %s · %s2 or %s for %s · %s0 clear", v, e1, literal(open.FirstName), v, e2, literal(open.SecondName), v),
-					"More: !gtawards champions · !gtawards cancel",
+					r.openFaceOffMoreLine(),
 				),
 			)
 		}

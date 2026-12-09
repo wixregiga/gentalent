@@ -91,6 +91,10 @@ type Bot struct {
 	claimChampionMedia   command.ClaimChampionMediaHandler
 	finishChampionMedia  command.FinishChampionMediaHandler
 	abandonChampionMedia command.AbandonInterruptedChampionMediaHandler
+	requestFaceOffCase   command.RequestFaceOffCaseHandler
+	claimCases           command.ClaimCasesHandler
+	finishCase           command.FinishCaseHandler
+	abandonCases         command.AbandonInterruptedCasesHandler
 	feedback             command.RecordFeedbackHandler
 	answer               command.AnswerHandler
 	relayed              command.MarkRelayedHandler
@@ -138,6 +142,10 @@ func NewBot(config Config, ports Ports) *Bot {
 		claimChampionMedia:   command.ClaimChampionMediaHandler{Groups: ports.Groups, Pending: ports.Standing},
 		finishChampionMedia:  command.FinishChampionMediaHandler{Groups: ports.Groups},
 		abandonChampionMedia: command.AbandonInterruptedChampionMediaHandler{Groups: ports.Groups},
+		requestFaceOffCase:   command.RequestFaceOffCaseHandler{Groups: ports.Groups},
+		claimCases:           command.ClaimCasesHandler{Groups: ports.Groups, Pending: ports.Standing},
+		finishCase:           command.FinishCaseHandler{Groups: ports.Groups},
+		abandonCases:         command.AbandonInterruptedCasesHandler{Groups: ports.Groups},
 		feedback:             command.RecordFeedbackHandler{Feedback: ports.Feedback},
 		answer:               command.AnswerHandler{Outbox: ports.Outbox},
 		relayed:              command.MarkRelayedHandler{Outbox: ports.Outbox},
@@ -162,7 +170,7 @@ var routes = []route{
 	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtsame(yes|no)(?:\s+(.*))?$`), run: (*Bot).answerSameCheck},
 	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtsame(?:\s.*)?$`), run: (*Bot).proposeSameCheck},
 	{pattern: regexp.MustCompile(`(?is)^(!{1,2})gtwho(?:\s+(.*))?$`), run: (*Bot).searchWho},
-	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtawards(?:\s+(.*))?$`), run: (*Bot).awardShow},
+	{pattern: regexp.MustCompile(`(?is)^(!{1,2})gtawards(?:\s+(.*))?$`), run: (*Bot).awardShow},
 	{pattern: regexp.MustCompile(`(?is)^!{1,2}gt(?:\s+(.*))?$`), run: (*Bot).nominateAll},
 	{pattern: regexp.MustCompile(`(?is)^(!{1,2})(?:yes|y|no|n|clear|c)(?:$|[\s!.,;:\-\x{2014}\x{2013}].*)$`), run: (*Bot).vote},
 	{pattern: regexp.MustCompile(`(?is)^(!{1,2})(0|1|2)(?:\s|$)`), run: (*Bot).faceOffVote},

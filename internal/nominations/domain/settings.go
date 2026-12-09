@@ -50,6 +50,7 @@ type Settings struct {
 	AwardShowTiebreak             TiebreakPolicy
 	AwardShowAutoMonthly          bool
 	AwardShowAutoYearly           bool
+	AllowFaceOffCase              bool
 	Timezone                      *time.Location
 }
 

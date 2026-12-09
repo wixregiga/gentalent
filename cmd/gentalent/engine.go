@@ -35,6 +35,7 @@ type engine struct {
 	who                whoSearches
 	same               sameChecks
 	champion           championMediaSearches
+	cases              caseSearches
 	monitor            *platformMonitor
 	pollEvery          time.Duration
 	faceOffWindow      time.Duration
@@ -67,6 +68,7 @@ type aiAgents struct {
 	sameJudge        *aicommand.SameJudge
 	championPortrait aiport.ChampionMediaCreator
 	crownedPhoto     aiport.ChampionMediaCreator
+	caseMaker        aiport.CaseCreator
 }
 
 const (
@@ -75,14 +77,14 @@ const (
 )
 
 func newEngine(cfg groupConfig, w *workerDatabases, p platform, ai aiAgents, log *slog.Logger) *engine {
-	return newEngineWithWorkerSlots(cfg, w, p, ai, nil, nil, nil, nil, log)
+	return newEngineWithWorkerSlots(cfg, w, p, ai, nil, nil, nil, nil, nil, log)
 }
 
 func newEngineWithSlots(cfg groupConfig, w *workerDatabases, p platform, ai aiAgents, photoSlots, whoSlots chan struct{}, log *slog.Logger) *engine {
-	return newEngineWithWorkerSlots(cfg, w, p, ai, photoSlots, whoSlots, nil, nil, log)
+	return newEngineWithWorkerSlots(cfg, w, p, ai, photoSlots, whoSlots, nil, nil, nil, log)
 }
 
-func newEngineWithWorkerSlots(cfg groupConfig, w *workerDatabases, p platform, ai aiAgents, photoSlots, whoSlots, sameSlots, championSlots chan struct{}, log *slog.Logger) *engine {
+func newEngineWithWorkerSlots(cfg groupConfig, w *workerDatabases, p platform, ai aiAgents, photoSlots, whoSlots, sameSlots, championSlots, caseSlots chan struct{}, log *slog.Logger) *engine {
 	group := cfg.group()
 	var same sameChecks
 	if ai.sameJudge != nil {
@@ -91,6 +93,10 @@ func newEngineWithWorkerSlots(cfg groupConfig, w *workerDatabases, p platform, a
 	var champion championMediaSearches
 	if creator := ai.championCreator(cfg.AwardsChampionMediaMode); creator != nil {
 		champion = newChampionMediaSearchesWithSlots(creator, cfg.PhotoSearchWorkers, championSlots, log)
+	}
+	var cases caseSearches
+	if ai.caseMaker != nil {
+		cases = newCaseSearchesWithSlots(ai.caseMaker, cfg.PhotoSearchWorkers, caseSlots, log)
 	}
 	return &engine{
 		bot:           w.bot,
@@ -103,6 +109,7 @@ func newEngineWithWorkerSlots(cfg groupConfig, w *workerDatabases, p platform, a
 		who:           newWhoSearchesWithSlots(ai.identifier, cfg.PhotoSearchWorkers, whoSlots, log),
 		same:          same,
 		champion:      champion,
+		cases:         cases,
 		pollEvery:     cfg.pollEvery(),
 		faceOffWindow: time.Duration(cfg.AwardsFaceOffHours) * time.Hour,
 		autoMonthly:   cfg.AwardsAutoMonthly,
@@ -138,6 +145,7 @@ func runEngines(ctx context.Context, engines []*engine, names []string, once boo
 
 func (e *engine) run(ctx context.Context, once bool) error {
 	ctx, cancel := context.WithCancel(ctx)
+	defer e.cases.stop(cancel)
 	defer e.champion.stop(cancel)
 	defer e.same.stop(cancel)
 	defer e.who.stop(cancel)
@@ -148,7 +156,10 @@ func (e *engine) run(ctx context.Context, once bool) error {
 	if err := e.bot.AbandonInterruptedChampionMedia(ctx); err != nil {
 		return fmt.Errorf("abandon interrupted champion media: %w", err)
 	}
-	if err := errors.Join(e.claimPhotoSearches(ctx), e.claimWhoSearches(ctx), e.claimSameChecks(ctx), e.claimChampionMedia(ctx)); err != nil {
+	if err := e.bot.AbandonInterruptedCases(ctx); err != nil {
+		return fmt.Errorf("abandon interrupted cases: %w", err)
+	}
+	if err := errors.Join(e.claimPhotoSearches(ctx), e.claimWhoSearches(ctx), e.claimSameChecks(ctx), e.claimChampionMedia(ctx), e.claimCases(ctx)); err != nil {
 		return err
 	}
 	if once {
@@ -168,6 +179,8 @@ func (e *engine) run(ctx context.Context, once bool) error {
 			e.report(ctx, errors.Join(e.receiveSame(ctx, result), e.relay(ctx)))
 		case result := <-e.champion.results:
 			e.report(ctx, errors.Join(e.receiveChampionMedia(ctx, result), e.relay(ctx)))
+		case result := <-e.cases.results:
+			e.report(ctx, errors.Join(e.receiveCase(ctx, result), e.relay(ctx)))
 		case <-next.C:
 			e.report(ctx, e.cycle(ctx))
 			next.Reset(e.pollEvery)
@@ -179,7 +192,7 @@ func (e *engine) once(ctx context.Context) error {
 	if err := e.cycle(ctx); err != nil {
 		return err
 	}
-	for e.photos.running > 0 || e.who.running > 0 || e.same.running > 0 || e.champion.running > 0 {
+	for e.photos.running > 0 || e.who.running > 0 || e.same.running > 0 || e.champion.running > 0 || e.cases.running > 0 {
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -199,6 +212,10 @@ func (e *engine) once(ctx context.Context) error {
 			if err := e.receiveChampionMedia(ctx, result); err != nil {
 				return err
 			}
+		case result := <-e.cases.results:
+			if err := e.receiveCase(ctx, result); err != nil {
+				return err
+			}
 		}
 	}
 	return errors.Join(e.relay(ctx), e.flusher.Flush(ctx))
@@ -211,7 +228,7 @@ func (e *engine) report(ctx context.Context, err error) {
 }
 
 func (e *engine) cycle(ctx context.Context) error {
-	attached := errors.Join(e.attachKept(ctx), e.receiveKeptWho(ctx), e.receiveKeptSame(ctx), e.receiveKeptChampionMedia(ctx))
+	attached := errors.Join(e.attachKept(ctx), e.receiveKeptWho(ctx), e.receiveKeptSame(ctx), e.receiveKeptChampionMedia(ctx), e.receiveKeptCases(ctx))
 	pollErr := e.poller.Poll(ctx)
 	if e.monitor != nil {
 		e.monitor.tick(ctx)
@@ -270,7 +287,11 @@ func (e *engine) cycle(ctx context.Context) error {
 	if snapshotErr != nil || len(snapshot.ChampionMediaRequested) > 0 || awardsRan {
 		championClaim = e.claimChampionMedia(ctx)
 	}
-	claimed := errors.Join(e.claimPhotoSearches(ctx), e.claimWhoSearches(ctx), e.claimSameChecks(ctx), championClaim)
+	var caseClaim error
+	if snapshotErr != nil || len(snapshot.CasesRequested) > 0 || handled > 0 {
+		caseClaim = e.claimCases(ctx)
+	}
+	claimed := errors.Join(e.claimPhotoSearches(ctx), e.claimWhoSearches(ctx), e.claimSameChecks(ctx), championClaim, caseClaim)
 	relay := e.relay(ctx)
 	return errors.Join(attached, faceOffErr, inbox, snapshotErr, reactions, due, lapsed, likedWho, settledErr, awards, claimed, relay, e.flusher.Flush(ctx))
 }
