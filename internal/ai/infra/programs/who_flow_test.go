@@ -167,8 +167,8 @@ func TestEveryProviderIdentifiesWithTheWhoSchemaNotThePhotoSchema(t *testing.T) 
 		t.Fatal(err)
 	}
 	schema := filepath.Join(task.Folder, "who.schema.json")
-	want = []string{"-p", "--model", "the-model", "--effort", "low", "--dangerously-skip-permissions", "--disable-slash-commands",
-		"--add-dir", task.Raw, "--output-format", "json", "--json-schema", schema, "the prompt"}
+	want = []string{"--model", "the-model", "--effort", "medium", "--dangerously-skip-permissions", "--disable-slash-commands",
+		"--add-dir", task.Raw, "--output-format", "json", "--json-schema", schema, "-p", "the prompt"}
 	if got := agy.args(t); strings.Join(got, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("agy arguments %q", got)
 	}
@@ -184,7 +184,7 @@ func TestEveryProviderIdentifiesWithTheWhoSchemaNotThePhotoSchema(t *testing.T) 
 		t.Fatalf("codex answer %+v, %v", answer, err)
 	}
 	schema = filepath.Join(task.Folder, "who.schema.json")
-	want = []string{"exec", "-m", "the-model", "-c", `model_reasoning_effort="low"`, "--ephemeral", "--skip-git-repo-check",
+	want = []string{"exec", "-m", "the-model", "-c", `model_reasoning_effort="medium"`, "--ephemeral", "--skip-git-repo-check",
 		"--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", "-C", task.Raw,
 		"--output-schema", schema, "-o", filepath.Join(task.Folder, "agent_output.json"), "-"}
 	if got := codex.args(t); strings.Join(got, "\x00") != strings.Join(want, "\x00") {

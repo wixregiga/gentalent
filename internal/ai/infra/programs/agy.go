@@ -2,6 +2,7 @@ package programs
 
 import (
 	"context"
+	"strings"
 
 	"gentalent/internal/ai/domain"
 	"gentalent/internal/ai/port"
@@ -33,6 +34,16 @@ func (Agy) JudgeSame(ctx context.Context, task port.Task) (domain.SameAnswer, er
 	return decodeSameAnswer(output)
 }
 
+func agyModelHasEffort(model string) bool {
+	lower := strings.ToLower(strings.TrimSpace(model))
+	for _, suffix := range []string{"-low", "-medium", "-high", "-xhigh", "-max"} {
+		if strings.HasSuffix(lower, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
 func runAgy(ctx context.Context, task port.Task, j job) (string, error) {
 	if err := emptyRawFolder(task.Raw); err != nil {
 		return "", err
@@ -41,17 +52,18 @@ func runAgy(ctx context.Context, task port.Task, j job) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	args := []string{
-		"-p",
-		"--model", task.Model,
-		"--effort", "low",
+	args := []string{"--model", task.Model}
+	if !agyModelHasEffort(task.Model) {
+		args = append(args, "--effort", "medium")
+	}
+	args = append(args,
 		"--dangerously-skip-permissions",
 		"--disable-slash-commands",
 		"--add-dir", task.Raw,
 		"--output-format", "json",
 		"--json-schema", schema,
-		task.Prompt,
-	}
+		"-p", task.Prompt,
+	)
 	stdout, err := runProvider(ctx, "agy", task.Raw, "", args, j.timeout)
 	if err != nil {
 		return "", err
