@@ -168,8 +168,8 @@ func TestMigrationFiveUpgradesV4DatabaseAndPreservesData(t *testing.T) {
 
 	migrateBetween(t, db, 4, len(sqlite.Migrations()))
 
-	if version := count(t, db, "PRAGMA user_version"); version != 5 {
-		t.Fatalf("expected schema version 5, got %d", version)
+	if version := count(t, db, "PRAGMA user_version"); version != len(sqlite.Migrations()) {
+		t.Fatalf("expected schema version %d, got %d", len(sqlite.Migrations()), version)
 	}
 	tables := count(t, db, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'
 		AND name IN ('award_shows', 'award_show_entrants', 'face_offs', 'face_off_votes', 'face_off_reactions')`)

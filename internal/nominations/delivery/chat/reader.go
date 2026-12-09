@@ -73,6 +73,7 @@ type PollSnapshot struct {
 	WaitingFaceOff         bool
 	NextFaceOffAt          time.Time
 	ChampionMediaRequested []int
+	CasesRequested         []int
 	HasAwardShowHistory    bool
 	SettledPeriods         []port.PeriodKey
 }
@@ -87,6 +88,7 @@ func (r *Reader) PollSnapshot(ctx context.Context) (PollSnapshot, error) {
 		PendingNameFixes:       make([]int, len(standing.PendingFixes)),
 		PendingSameChecks:      make([]int, len(standing.PendingSameChecks)),
 		ChampionMediaRequested: make([]int, len(standing.ChampionMediaRequested)),
+		CasesRequested:         make([]int, len(standing.CasesRequested)),
 		HasAwardShowHistory:    standing.HasAwardShowHistory,
 		SettledPeriods:         slices.Clone(standing.SettledPeriods),
 	}
@@ -101,6 +103,9 @@ func (r *Reader) PollSnapshot(ctx context.Context) (PollSnapshot, error) {
 	}
 	for i, number := range standing.ChampionMediaRequested {
 		snapshot.ChampionMediaRequested[i] = int(number)
+	}
+	for i, number := range standing.CasesRequested {
+		snapshot.CasesRequested[i] = int(number)
 	}
 	if window := r.config.Settings.WhoNominateWindow; window > 0 {
 		now := r.config.Now()

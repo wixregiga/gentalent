@@ -79,7 +79,7 @@ func loadAwardShows(ctx context.Context, tx *sql.Tx) ([]domain.AwardShow, error)
 func loadFaceOffs(ctx context.Context, tx *sql.Tx) ([]domain.FaceOff, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT number, show_number, round, slot, COALESCE(first_person, ''),
 		COALESCE(second_person, ''), first_from, second_from, status, scheduled_at, opened_at, all_voted_at, decided_at,
-		COALESCE(winner, ''), decided_by FROM face_offs ORDER BY number`)
+		COALESCE(winner, ''), decided_by, COALESCE(case_number, 0) FROM face_offs ORDER BY number`)
 	if err != nil {
 		return nil, fmt.Errorf("load face-offs: %w", err)
 	}
@@ -96,7 +96,7 @@ func loadFaceOffs(ctx context.Context, tx *sql.Tx) ([]domain.FaceOff, error) {
 		var scheduledAt, openedAt, allVotedAt, decidedAt string
 		if err := rows.Scan(&faceOff.Number, &faceOff.Show, &faceOff.Round, &faceOff.Slot, &faceOff.First, &faceOff.Second,
 			&faceOff.FirstFrom, &faceOff.SecondFrom, &faceOff.Status, &scheduledAt, &openedAt, &allVotedAt, &decidedAt,
-			&faceOff.Winner, &faceOff.DecidedBy); err != nil {
+			&faceOff.Winner, &faceOff.DecidedBy, &faceOff.Case); err != nil {
 			return nil, fmt.Errorf("load face-offs: %w", err)
 		}
 		if err := parseTimeColumns(timeColumn{scheduledAt, &faceOff.ScheduledAt}, timeColumn{openedAt, &faceOff.OpenedAt},
@@ -290,10 +290,10 @@ func saveFaceOff(ctx context.Context, tx *sql.Tx, was domain.FaceOff, existed bo
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE face_offs SET first_person = ?, second_person = ?, status = ?, scheduled_at = ?,
-		opened_at = ?, all_voted_at = ?, decided_at = ?, winner = ?, decided_by = ? WHERE number = ?`,
+		opened_at = ?, all_voted_at = ?, decided_at = ?, winner = ?, decided_by = ?, case_number = ? WHERE number = ?`,
 		nullable(string(after.First)), nullable(string(after.Second)), after.Status, formatTime(after.ScheduledAt),
 		formatTime(after.OpenedAt), formatTime(after.AllVotedAt), formatTime(after.DecidedAt), nullable(string(after.Winner)),
-		after.DecidedBy, after.Number)
+		after.DecidedBy, nullableCase(after.Case), after.Number)
 	return err
 }
 
@@ -305,7 +305,7 @@ func faceOffSeat(was, after domain.FaceOff) bool {
 func faceOffUnchanged(was, after domain.FaceOff) bool {
 	return was.First == after.First && was.Second == after.Second && was.Status == after.Status &&
 		was.ScheduledAt.Equal(after.ScheduledAt) && was.OpenedAt.Equal(after.OpenedAt) && was.AllVotedAt.Equal(after.AllVotedAt) &&
-		was.DecidedAt.Equal(after.DecidedAt) && was.Winner == after.Winner && was.DecidedBy == after.DecidedBy
+		was.DecidedAt.Equal(after.DecidedAt) && was.Winner == after.Winner && was.DecidedBy == after.DecidedBy && was.Case == after.Case
 }
 
 func replaceFaceOffVotes(ctx context.Context, tx *sql.Tx, faceOff domain.FaceOff) error {

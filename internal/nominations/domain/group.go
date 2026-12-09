@@ -22,10 +22,11 @@ type Group struct {
 	sameChecks  []SameCheck
 	awardShows  []AwardShow
 	faceOffs    []FaceOff
+	cases       []Case
 }
 
 func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Person, nominations []Nomination, shames []Shame,
-	nameFixes []NameFix, whoSearches []WhoSearch, sameChecks []SameCheck, awardShows []AwardShow, faceOffs []FaceOff) (*Group, error) {
+	nameFixes []NameFix, whoSearches []WhoSearch, sameChecks []SameCheck, awardShows []AwardShow, faceOffs []FaceOff, cases ...Case) (*Group, error) {
 	if settings.SamePersonMode == "" {
 		settings.SamePersonMode = SameModeOff
 	}
@@ -68,6 +69,7 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 		sameChecks:  cloneSameChecks(sameChecks),
 		awardShows:  cloneAwardShows(awardShows),
 		faceOffs:    cloneFaceOffs(faceOffs),
+		cases:       slices.Clone(cases),
 	}
 	named := map[Spelling]PersonID{}
 	for _, person := range persons {
@@ -125,6 +127,9 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 	slices.SortFunc(group.whoSearches, func(a, b WhoSearch) int { return int(a.Number - b.Number) })
 	slices.SortFunc(group.sameChecks, func(a, b SameCheck) int { return int(a.Number - b.Number) })
 	if err := group.loadAwardShows(); err != nil {
+		return nil, err
+	}
+	if err := group.loadCases(); err != nil {
 		return nil, err
 	}
 	if err := errors.Join(
@@ -349,6 +354,7 @@ func (g *Group) clone() *Group {
 	copied.sameChecks = cloneSameChecks(g.sameChecks)
 	copied.awardShows = cloneAwardShows(g.awardShows)
 	copied.faceOffs = cloneFaceOffs(g.faceOffs)
+	copied.cases = slices.Clone(g.cases)
 	return &copied
 }
 

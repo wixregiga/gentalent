@@ -53,6 +53,7 @@
   "awards_tiebreak": "creator",
   "awards_choice_emojis": ["1️⃣", "2️⃣"],
   "awards_champion_media_mode": "ai_portrait",
+  "awards_make_case": true,
   "photo_search_workers": 3,
   "ai_providers": [
     {"cli": "codex", "model": "gpt-6.1-sol"},

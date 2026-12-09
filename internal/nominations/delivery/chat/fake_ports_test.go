@@ -23,6 +23,7 @@ type fakePorts struct {
 	sameChecks  []domain.SameCheck
 	awardShows  []domain.AwardShow
 	faceOffs    []domain.FaceOff
+	cases       []domain.Case
 	handled     map[string]bool
 	outbox      []port.Reply
 	relayed     map[string]bool
@@ -38,7 +39,7 @@ func newFakePorts(t *testing.T, members []domain.MemberID, settings domain.Setti
 
 func (f *fakePorts) group() *domain.Group {
 	f.t.Helper()
-	group, err := domain.NewGroup("group-test", f.members, f.settings, f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks, f.awardShows, f.faceOffs)
+	group, err := domain.NewGroup("group-test", f.members, f.settings, f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks, f.awardShows, f.faceOffs, f.cases...)
 	if err != nil {
 		f.t.Fatalf("load the Group: %v", err)
 	}
@@ -76,8 +77,8 @@ func (f *fakePorts) Apply(_ context.Context, messageID string, change port.Chang
 		return err
 	}
 	f.claim(messageID)
-	f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks, f.awardShows, f.faceOffs =
-		group.Persons(), group.Nominations(), group.Shames(), group.NameFixes(), group.WhoSearches(), group.SameChecks(), group.AwardShows(), group.FaceOffs()
+	f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks, f.awardShows, f.faceOffs, f.cases =
+		group.Persons(), group.Nominations(), group.Shames(), group.NameFixes(), group.WhoSearches(), group.SameChecks(), group.AwardShows(), group.FaceOffs(), group.Cases()
 	f.queue(replies)
 	return nil
 }
@@ -270,6 +271,14 @@ func (f *fakePorts) Standing(context.Context) (port.Standing, error) {
 		}
 		return int(b.Show - a.Show)
 	})
+	for _, item := range group.Cases() {
+		switch item.Status {
+		case domain.CaseCreating:
+			standing.CasesCreating = append(standing.CasesCreating, item.Number)
+		case domain.CaseRequested:
+			standing.CasesRequested = append(standing.CasesRequested, item.Number)
+		}
+	}
 	return standing, nil
 }
 

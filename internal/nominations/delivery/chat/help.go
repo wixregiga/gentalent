@@ -28,6 +28,27 @@ func (c Config) whoCommand() string {
 	return "!!gtwho"
 }
 
+func (c Config) awardCaseCommand() string {
+	if c.SingleBangAI {
+		return "!gtawards case"
+	}
+	return "!!gtawards case"
+}
+
+func awardCaseHelp(c Config) string {
+	if !c.Settings.AllowFaceOffCase {
+		return ""
+	}
+	return "Make the case on an open face-off: " + c.awardCaseCommand()
+}
+
+func (r *Reader) openFaceOffMoreLine() string {
+	if r.config.Settings.AllowFaceOffCase {
+		return fmt.Sprintf("More: %s · !gtawards champions · !gtawards cancel", r.config.awardCaseCommand())
+	}
+	return "More: !gtawards champions · !gtawards cancel"
+}
+
 func (c Config) voteHelpKeys() string {
 	v := c.votePrefix()
 	return fmt.Sprintf("Vote: %sY yes · %sN no · %sC clear", v, v, v)
@@ -71,6 +92,7 @@ func (b *Bot) help(ctx context.Context, from Member, msg Message, match []string
 			"Status: !gtstatus",
 			"Lists: !gtlist · !gtlist losers",
 			"Award shows: !gtawards · !gtawards next · !gtawards champions",
+			awardCaseHelp(b.config),
 			fmt.Sprintf("Face-off vote: %s1 first · %s2 second · %s0 clear", v, v, v),
 			who,
 			"Shame: reply to a message with !gtshame reason, or !gtshame @Name reason",

@@ -71,6 +71,8 @@ type Standing struct {
 	OpenFaceOff            *FaceOffView
 	ChampionMediaCreating  []domain.AwardShowNumber
 	ChampionMediaRequested []domain.AwardShowNumber
+	CasesCreating          []domain.CaseNumber
+	CasesRequested         []domain.CaseNumber
 	HasAwardShowHistory    bool
 	ChampionCounts         map[string]int
 	RecentChampions        []ChampionView

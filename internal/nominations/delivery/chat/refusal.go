@@ -170,6 +170,15 @@ func (w wording) refusal(r domain.Refusal) (string, bool) {
 		return "The current face-off isn't due to close yet.", true
 	case domain.ChampionMediaCreatedAtMostOncePerAwardShow:
 		return "Champion media was already created for that award show.", true
+	case domain.FaceOffCaseOnlyWhenGroupAllows:
+		return "Making the case for face-offs is turned off for this Group.", true
+	case domain.FaceOffCaseOnlyWhileOpen:
+		return "No face-off is open right now. Check !gtawards or send !gtawards next.", true
+	case domain.FaceOffCaseMadeAtMostOnce:
+		if r.CaseStatus == domain.CaseRequested || r.CaseStatus == domain.CaseCreating {
+			return "Already making the case for this face-off. The answer follows here.", true
+		}
+		return "A case was already made for this face-off.", true
 	}
 	return "", false
 }

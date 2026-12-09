@@ -130,6 +130,7 @@ type FaceOff struct {
 	ReactionSources map[FaceOffReactionSource]map[MemberID]FaceOffReactionState
 	Winner          PersonID
 	DecidedBy       FaceOffDecision
+	Case            CaseNumber
 }
 
 type AwardShowStartOutcome struct {
