@@ -11,7 +11,7 @@ import (
 var talentCase = job{
 	schemaFile: "case.schema.json",
 	schema:     caseSchema,
-	timeout:    120 * time.Second,
+	timeout:    180 * time.Second,
 }
 
 func (Agy) MakeCase(ctx context.Context, task port.Task) (domain.CaseAnswer, error) {

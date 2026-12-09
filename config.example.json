@@ -58,6 +58,6 @@
   "ai_providers": [
     {"cli": "codex", "model": "gpt-6.1-sol"},
     {"cli": "claude", "model": "sonnet"},
-    {"cli": "agy", "model": "gemini-4-carbon-medium"}
+    {"cli": "agy", "model": "gemini-4-neon-medium"}
   ]
 }

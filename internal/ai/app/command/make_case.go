@@ -14,7 +14,7 @@ import (
 
 const caseInstruction = "Answer concisely for a group text message: who is more talented between first_name and second_name? " +
 	"Work in three quick steps. " +
-	"1. Make a crisp, punchy 1-2 sentence case for first_name (first_case, under 260 characters), a crisp 1-2 sentence case for second_name (second_case, under 260 characters), and a clear short verdict naming who is more talented and why (pick, under 180 characters). Keep the entire text tight and SMS-friendly, under 800 characters total. " +
+	"1. Make a crisp, punchy 1-2 sentence case for first_name (first_case, under 260 characters), a crisp 1-2 sentence case for second_name (second_case, under 260 characters), and a clear short verdict naming who is more talented and why (pick, under 180 characters). Keep the entire text tight and SMS-friendly, under 800 characters total. Write plain text only with no markdown links, citations, or URLs. " +
 	"2. For each of the two public figures, find ONE high-resolution, young-adult prime/peak-era (strictly adult 18+) photo that is conventionally attractive to the opposite sex and displays them in their best light. Never choose a minor/child photo, private individual, watermarked stock image, low-resolution thumbnail, or collage. Download them into raw_dir as first.jpg and second.jpg (or .png/.webp) and verify each saved file before answering. If a good photo cannot be downloaded for one or both, leave that filename empty rather than inventing one. " +
 	"3. Return ONLY JSON matching the output schema. No second opinions. Do not inspect folders outside raw_dir."
 

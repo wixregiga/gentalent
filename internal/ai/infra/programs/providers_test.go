@@ -70,8 +70,8 @@ func TestAgyUsesTheSchemaFileAndPlainOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	schema := filepath.Join(task.Folder, "manifest.schema.json")
-	want := []string{"-p", "--model", "the-model", "--effort", "low", "--dangerously-skip-permissions", "--disable-slash-commands",
-		"--add-dir", task.Raw, "--output-format", "json", "--json-schema", schema, "the prompt"}
+	want := []string{"--model", "the-model", "--effort", "medium", "--dangerously-skip-permissions", "--disable-slash-commands",
+		"--add-dir", task.Raw, "--output-format", "json", "--json-schema", schema, "-p", "the prompt"}
 	if got := fake.args(t); strings.Join(got, "\x00") != strings.Join(want, "\x00") {
 		t.Fatalf("arguments %q", got)
 	}
@@ -79,6 +79,17 @@ func TestAgyUsesTheSchemaFileAndPlainOutput(t *testing.T) {
 		t.Fatalf("schema file %q, %v", written, err)
 	}
 	requireEnvironmentHasNoKeys(t, fake)
+
+	suffixed := taskIn(t)
+	suffixed.Model = "gemini-4-neon-medium"
+	if _, err := (Agy{}).Run(context.Background(), suffixed); err != nil {
+		t.Fatal(err)
+	}
+	wantSuffixed := []string{"--model", "gemini-4-neon-medium", "--dangerously-skip-permissions", "--disable-slash-commands",
+		"--add-dir", suffixed.Raw, "--output-format", "json", "--json-schema", filepath.Join(suffixed.Folder, "manifest.schema.json"), "-p", "the prompt"}
+	if got := fake.args(t); strings.Join(got, "\x00") != strings.Join(wantSuffixed, "\x00") {
+		t.Fatalf("suffixed model arguments %q", got)
+	}
 }
 
 const codexWritesOutputFile = `while [ $# -gt 0 ]; do if [ "$1" = -o ]; then out="$2"; fi; shift; done
@@ -100,7 +111,7 @@ func TestCodexSandboxesToTheRawFolderAndPrefersItsOutputFile(t *testing.T) {
 		t.Fatalf("manifest %+v", manifest)
 	}
 	schema := filepath.Join(task.Folder, "manifest.schema.json")
-	want := []string{"exec", "-m", "the-model", "-c", `model_reasoning_effort="low"`, "--ephemeral", "--skip-git-repo-check",
+	want := []string{"exec", "-m", "the-model", "-c", `model_reasoning_effort="medium"`, "--ephemeral", "--skip-git-repo-check",
 		"--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true", "-C", task.Raw,
 		"--output-schema", schema, "-o", filepath.Join(task.Folder, "agent_output.json"), "-"}
 	if got := fake.args(t); strings.Join(got, "\x00") != strings.Join(want, "\x00") {

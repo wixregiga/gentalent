@@ -94,10 +94,12 @@ type searchExhibit struct {
 	Message string `json:"message"`
 }
 
-const searchInstruction = "Find 3 verified representative photos of the specified person, verify all 3 show the right " +
-	"person (replace any wrong-person image), download them into target_raw_dir as 01.jpg, 02.jpg, " +
-	"and 03.jpg (or .png/.webp if needed), and return ONLY JSON matching the output schema. " +
-	"Do not inspect parent directories outside target_raw_dir."
+const searchInstruction = "Find 3 verified, high-resolution, conventionally attractive, flattering prime-era portraits " +
+	"(strictly adult 18+, such as red-carpet, premiere, or editorial press shots) that display the specified public figure " +
+	"in their best light. Avoid dim convention-panel table snapshots, harsh-flash candid shots, watermarked stock images, " +
+	"low-resolution thumbnails, or collages. Verify all 3 show the right person (replace any wrong-person or unflattering image), " +
+	"download them into target_raw_dir as 01.jpg, 02.jpg, and 03.jpg (or .png/.webp if needed), and return ONLY JSON matching " +
+	"the output schema. Do not inspect parent directories outside target_raw_dir."
 
 func searchPrompt(subject domain.Subject) (string, error) {
 	encoded, err := json.Marshal(searchRequest{

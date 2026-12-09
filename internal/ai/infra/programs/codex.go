@@ -54,7 +54,7 @@ func runCodex(ctx context.Context, task port.Task, j job) (string, error) {
 	args := []string{
 		"exec",
 		"-m", task.Model,
-		"-c", `model_reasoning_effort="low"`,
+		"-c", `model_reasoning_effort="medium"`,
 		"--ephemeral",
 		"--skip-git-repo-check",
 		"--sandbox", "workspace-write",
