@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -135,7 +133,7 @@ func startBotWithOptions(t *testing.T, cfg groupConfig, chat *fakeChat, agent *b
 		ai.championPortrait = portrait
 	}
 	on := platform{reader: opts.reader, sender: chat, delivery: chat}
-	e := newEngineWithWorkerSlots(cfg, databases, on, ai, nil, nil, nil, opts.championSlots, opts.caseSlots, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := newEngineWithWorkerSlots(cfg, databases, on, ai, nil, nil, nil, opts.championSlots, opts.caseSlots, logging.Discard())
 	e.pollEvery = 10 * time.Millisecond
 	return &testBot{t: t, cfg: cfg, chat: chat, agent: agent, databases: databases, engine: e}
 }
@@ -919,7 +917,7 @@ func TestEngineSplitFaceOffReactionOutagePreservesPriorVotesAndHandlesDeletedCar
 
 	b.chat.unreadable(cardID)
 	b.chat.react(textID, alexID, "2️⃣")
-	conflictEngine := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: b.chat, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	conflictEngine := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: b.chat, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 	if err := conflictEngine.cycle(t.Context()); err != nil {
 		t.Fatalf("conflict cycle during card outage: %v", err)
 	}
@@ -933,7 +931,7 @@ func TestEngineSplitFaceOffReactionOutagePreservesPriorVotesAndHandlesDeletedCar
 
 	b.chat.setReactions(textID, alexID)
 	b.chat.setReactions(textID, blairID, "2️⃣")
-	recovered := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: missingMessageReader{PollReader: b.chat, missing: ""}, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	recovered := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: missingMessageReader{PollReader: b.chat, missing: ""}, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 	fake.mu.Lock()
 	delete(fake.unread, cardID)
 	fake.mu.Unlock()
@@ -949,7 +947,7 @@ func TestEngineSplitFaceOffReactionOutagePreservesPriorVotesAndHandlesDeletedCar
 	}
 
 	b.chat.unreadable(textID)
-	deletedCardWhileTextTimeout := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: missingMessageReader{PollReader: b.chat, missing: cardID}, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	deletedCardWhileTextTimeout := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: missingMessageReader{PollReader: b.chat, missing: cardID}, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 	if err := deletedCardWhileTextTimeout.cycle(t.Context()); err != nil {
 		t.Fatalf("cycle when card is confirmed deleted and text times out: %v", err)
 	}
@@ -1034,7 +1032,7 @@ func TestEnginePreservesSameMessageConflictsAcrossSourcesAndCountsSwitchOnClosin
 	}
 
 	b.chat.unreadable(textID)
-	restarted := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: b.chat, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	restarted := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: b.chat, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 	if err := restarted.cycle(t.Context()); err != nil {
 		t.Fatalf("restarted cycle during text outage: %v", err)
 	}
@@ -1178,7 +1176,7 @@ func TestEngineSkipsNoOpClaimChampionMediaOnOrdinaryChatAndClaimsAtomicallyOnCom
 		t.Fatal(err)
 	}
 	on := platform{reader: fake, sender: fake, delivery: fake}
-	e := newEngineWithWorkerSlots(cfg, w, on, aiAgents{championPortrait: portraitCreator}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := newEngineWithWorkerSlots(cfg, w, on, aiAgents{championPortrait: portraitCreator}, nil, nil, nil, nil, nil, logging.Discard())
 	e.pollEvery = 10 * time.Millisecond
 
 	for _, person := range []string{"Ada Lovelace", "Grace Hopper"} {
@@ -1339,7 +1337,7 @@ func TestEngineDefersFaceOffClosureWhenPersistingObservedReactionFails(t *testin
 		ReadPorts: readPorts(nsqlite.NewReader(readDB)),
 	})
 	w := &workerDatabases{bot: bot, inbox: inbox, now: clock.Now}
-	e := newEngineWithWorkerSlots(cfg, w, platform{reader: fake, sender: fake, delivery: fake}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := newEngineWithWorkerSlots(cfg, w, platform{reader: fake, sender: fake, delivery: fake}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 
 	for _, person := range []string{"Ada Lovelace", "Grace Hopper"} {
 		for _, line := range []struct {
@@ -1494,7 +1492,7 @@ func TestEngineFlushesPendingReactionBeforeNewerTextClear(t *testing.T) {
 		ReadPorts: readPorts(nsqlite.NewReader(readDB)),
 	})
 	w := &workerDatabases{bot: bot, inbox: inbox, now: clock.Now}
-	e := newEngineWithWorkerSlots(cfg, w, platform{reader: fake, sender: fake, delivery: fake}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := newEngineWithWorkerSlots(cfg, w, platform{reader: fake, sender: fake, delivery: fake}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 
 	for _, person := range []string{"Ada Lovelace", "Grace Hopper"} {
 		for _, line := range []struct {

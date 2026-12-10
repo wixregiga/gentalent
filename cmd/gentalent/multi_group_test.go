@@ -6,8 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,6 +23,7 @@ import (
 	mcommand "gentalent/internal/messaging/app/command"
 	mdomain "gentalent/internal/messaging/domain"
 	"gentalent/internal/nominations/delivery/chat"
+	"gentalent/internal/shared/logging"
 )
 
 func writeMultiGroupConfig(t *testing.T, dir string, change func(map[string]any)) string {
@@ -278,7 +277,7 @@ func TestConcurrentEnginesIsolateStateAndMediaWhileSharingWorkerCap(t *testing.T
 			t.Fatal(err)
 		}
 		on := platform{reader: fc, sender: fc, delivery: fc}
-		e := newEngineWithSlots(g, db, on, ai, photoSlots, whoSlots, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		e := newEngineWithSlots(g, db, on, ai, photoSlots, whoSlots, logging.Discard())
 		e.pollEvery = 20 * time.Millisecond
 		chats[i], dbs[i], engines[i], names[i] = fc, db, e, g.Name
 	}
@@ -399,7 +398,7 @@ func TestFaultInOneGroupDoesNotStopOtherGroups(t *testing.T) {
 	ai := aiAgents{finder: finder, identifier: identifier}
 
 	var logBuf lockedBuffer
-	logger := slog.New(slog.NewTextHandler(&logBuf, nil))
+	logger := logging.New(&logBuf, logging.Options{})
 	alphaChat := newFakeChat(groups[0].group(), armedAt)
 	betaChat := &faultyChat{fakeChat: newFakeChat(groups[1].group(), armedAt), verifyErr: errors.New("beta chat unreachable")}
 

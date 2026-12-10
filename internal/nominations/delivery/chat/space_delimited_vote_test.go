@@ -201,3 +201,40 @@ func TestHelpLeavesSpaceDelimitedUnadvertised(t *testing.T) {
 	reply := h.say(alex, "!gthelp")
 	contains(t, reply, "Name a Nomination by number or name: !Y 12 · !N 12-14 · !Y Ada Lovelace")
 }
+
+func TestFinalSecondaryRefusalAndCommaStopEmitNotices(t *testing.T) {
+	h := newHarness(t, severalOpen(5, 5), func(cfg *chat.Config) { cfg.SingleBangVotes = true })
+	h.send(alex, "!gt Ada Lovelace. A !gt Grace Hopper. B")
+	h.send(blair, "!Y 1 2")
+	h.send(casey, "!Y 1")
+
+	reply := h.say(alex, "!final 1 2")
+	contains(t, reply, "All 3 votes must be in before finalizing.", "Nomination 2: Grace Hopper")
+	if !h.nomination(1).Open() || !h.nomination(2).Open() {
+		t.Fatal("refused !final 1 2 must keep both Nominations open")
+	}
+	var refused []chat.ParseNotice
+	for _, notice := range h.notices {
+		if notice.Kind == chat.ParseNoticeMultiNumberRefused {
+			refused = append(refused, notice)
+		}
+	}
+	if len(refused) != 1 || refused[0].Command != "final" || refused[0].RefusedNumber != 2 || refused[0].Rule != domain.FinalizedOnlyWhenAllVotesAreIn {
+		t.Fatalf("expected final multi_number_refused for #2, got %+v", h.notices)
+	}
+
+	reply = h.say(alex, "!final 1, 2")
+	contains(t, reply, "Congratulations Ada Lovelace (#1)!")
+	if h.nomination(1).Open() || !h.nomination(2).Open() {
+		t.Fatal("!final 1, 2 must stop at comma and finalize only #1")
+	}
+	var stopped []chat.ParseNotice
+	for _, notice := range h.notices {
+		if notice.Kind == chat.ParseNoticeStoppedBeforeNumber {
+			stopped = append(stopped, notice)
+		}
+	}
+	if len(stopped) != 1 || stopped[0].Command != "final" || stopped[0].Delimiter != chat.DelimiterComma || !slices.Equal(stopped[0].Numbers, []domain.NominationNumber{1}) {
+		t.Fatalf("expected final stopped_before_number (comma) on [1], got %+v", h.notices)
+	}
+}
