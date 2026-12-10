@@ -135,6 +135,12 @@ contexts:
             statement: Every FaceOff window a Group sets is at least one hour.
             verified_by:
               - internal/nominations/domain/award_show_test.go:TestFaceOffWindowAtLeastOneHour
+          renomination-limit-within-range:
+            statement: >-
+              Every renomination limit a Group sets is at least 1 and at most 3.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestRenominationLimitWithinRange
+              - cmd/gentalent/config_test.go:TestRenominationLimitOutOfRangeRefusesToStartAndNamesTheSetting
         assertions:
           open-nominations-within-group-limit:
             on: Nominate
@@ -488,6 +494,27 @@ contexts:
               failed or interrupted attempt.
             verified_by:
               - internal/nominations/domain/case_test.go:TestFaceOffCaseMadeAtMostOnce
+          renominated-within-renomination-limit:
+            on: Renominate
+            statement: >-
+              A Person may only be renominated while they have fewer
+              renominations than the Group's renomination limit.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestRenominatedWithinRenominationLimit
+          banned-person-never-renominated:
+            on: Renominate
+            statement: >-
+              A Person banned from renomination may never be renominated again.
+            verified_by:
+              - internal/nominations/domain/group_test.go:TestBannedPersonNeverRenominated
+          final-rejection-bans-renomination:
+            on: Finalize
+            statement: >-
+              Rejecting a Person's final allowed renomination permanently bans
+              them from renomination.
+            verified_by:
+              - internal/nominations/domain/finalize_test.go:TestFinalRejectionBansRenomination
+              - internal/nominations/infra/sqlite/renomination_store_test.go:TestRenominationBanIsPermanent
     value_objects:
       CertificationStatus:
         definition: >-

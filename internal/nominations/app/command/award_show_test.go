@@ -108,6 +108,7 @@ func newStore(t *testing.T, pacing domain.AwardShowPacing, names ...string) *sto
 			SamePersonAgreementPercentage: 100,
 			SamePersonWindow:              24 * time.Hour,
 			FaceOffWindow:                 24 * time.Hour,
+			RenominationLimit:             1,
 			Creator:                       ada,
 			AwardShowPacing:               pacing,
 			AwardShowAutoMonthly:          true,

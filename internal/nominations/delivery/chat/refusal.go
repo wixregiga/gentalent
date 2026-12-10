@@ -46,6 +46,16 @@ func (w wording) refusal(r domain.Refusal) (string, bool) {
 		return "Already a Generational Talent: " + w.name(first) + ".", true
 	case domain.RenominatedOnlyWhenGroupAllows:
 		return "Renomination is turned off for this Group.", true
+	case domain.BannedPersonNeverRenominated:
+		if len(r.Numbers) == 0 {
+			return w.canonicalPerson(r.Ref.Person) + " is banned from renomination and can't be renominated again.", true
+		}
+		return w.name(first) + " is banned from renomination and can't be renominated again.", true
+	case domain.RenominatedWithinRenominationLimit:
+		if len(r.Numbers) == 0 {
+			return fmt.Sprintf("No renominations left for %s (%d/%d used). They can't be renominated again.", w.canonicalPerson(r.Ref.Person), r.Used, r.Limit), true
+		}
+		return fmt.Sprintf("No renominations left for %s (%d/%d used). They can't be renominated again.", w.name(first), r.Used, r.Limit), true
 	case domain.PhotosSearchedAtMostOncePerNomination:
 		nomination := w.nomination(first)
 		if w.bot.config.SingleBangAI {
@@ -189,6 +199,9 @@ func (w wording) alreadyDecided(latest domain.Nomination, renominable bool) stri
 	}
 	if renominable {
 		return lines("Rejected before: "+w.name(latest.Number)+".", "Renominate: !gtrenominate "+w.person(latest.Person)+". Pitch")
+	}
+	if w.bot.config.Settings.AllowRenomination {
+		return "Rejected before: " + w.name(latest.Number) + ". They can't be renominated again."
 	}
 	return "Rejected before: " + w.name(latest.Number) + ". They can't be nominated again."
 }

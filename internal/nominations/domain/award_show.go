@@ -418,6 +418,7 @@ func (g *Group) StartAwardShow(by MemberID, kind AwardShowKind, period string, a
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return AwardShowStartOutcome{}, err
 	}
@@ -461,6 +462,7 @@ func (g *Group) CancelAwardShow(by MemberID, at time.Time) (AwardShow, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return AwardShow{}, err
 	}
@@ -499,6 +501,7 @@ func (g *Group) OpenDueFaceOff(now time.Time) (AwardShow, FaceOff, bool, error) 
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return AwardShow{}, FaceOff{}, false, err
 	}
@@ -543,6 +546,7 @@ func (g *Group) SummonNextFaceOff(by MemberID, at time.Time) (AwardShow, FaceOff
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return AwardShow{}, FaceOff{}, err
 	}
@@ -593,6 +597,7 @@ func (g *Group) CastFaceOffVote(by MemberID, target FaceOffNumber, choice FaceOf
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return FaceOffVoteOutcome{}, err
 	}
@@ -712,6 +717,7 @@ func (g *Group) CountFaceOffReactions(number FaceOffNumber, reactions map[Member
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -781,6 +787,7 @@ func (g *Group) CountFaceOffSourceReactions(number FaceOffNumber, observed map[F
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -827,6 +834,7 @@ func (g *Group) CloseDueFaceOff(now time.Time, seed int64) (FaceOffCloseOutcome,
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return FaceOffCloseOutcome{}, false, err
 	}
@@ -868,6 +876,7 @@ func (g *Group) ClaimChampionMedia() ([]AwardShow, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -900,6 +909,7 @@ func (g *Group) AttachChampionMedia(number AwardShowNumber, path, provider strin
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return AwardShow{}, err
 	}
@@ -930,6 +940,7 @@ func (g *Group) FailChampionMedia(number AwardShowNumber) (AwardShow, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return AwardShow{}, err
 	}
@@ -962,6 +973,7 @@ func (g *Group) AbandonInterruptedChampionMedia() ([]AwardShow, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}

@@ -20,7 +20,7 @@ func sameSettings(mode domain.SamePersonMode, percentage int) domain.Settings {
 		NameFixWindow:                 24 * time.Hour,
 		SamePersonMode:                mode,
 		SamePersonAgreementPercentage: percentage,
-		SamePersonWindow:              24 * time.Hour, FaceOffWindow: 24 * time.Hour,
+		SamePersonWindow:              24 * time.Hour, FaceOffWindow: 24 * time.Hour, RenominationLimit: 1,
 	}
 }
 

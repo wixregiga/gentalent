@@ -92,6 +92,7 @@ func (g *Group) RequestFaceOffCase(by MemberID, context string, at time.Time) (C
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return Case{}, FaceOff{}, err
 	}
@@ -125,6 +126,7 @@ func (g *Group) ClaimCases() ([]Case, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -163,6 +165,7 @@ func (g *Group) FinishCase(number CaseNumber, text, firstPhoto, secondPhoto, pro
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return Case{}, err
 	}
@@ -193,6 +196,7 @@ func (g *Group) FailCase(number CaseNumber) (Case, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return Case{}, err
 	}
@@ -226,6 +230,7 @@ func (g *Group) AbandonInterruptedCases() ([]Case, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}

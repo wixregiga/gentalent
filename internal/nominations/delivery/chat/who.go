@@ -140,6 +140,12 @@ func (w wording) whoStanding(figure domain.PublicFigure) string {
 	if !ok {
 		return in + "."
 	}
+	if latest.Status == domain.Rejected && w.bot.config.Settings.AllowRenomination {
+		if w.group.RenominationsRemaining(person.ID) > 0 {
+			return fmt.Sprintf("%s: %s, #%d. Renominate: !gtrenominate %s. Pitch", in, latest.Status, latest.Number, literal(person.Name))
+		}
+		return fmt.Sprintf("%s: %s, #%d (can't be renominated again).", in, latest.Status, latest.Number)
+	}
 	return fmt.Sprintf("%s: %s, #%d", in, latest.Status, latest.Number)
 }
 

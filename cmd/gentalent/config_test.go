@@ -437,3 +437,66 @@ func TestAGroupOverridesEveryAwardSettingAndOthersInheritThem(t *testing.T) {
 		t.Fatalf("a group's invalid award override names the group and key: %v", err)
 	}
 }
+
+func TestRenominationLimitOutOfRangeRefusesToStartAndNamesTheSetting(t *testing.T) {
+	defCfg, err := loadConfig(writeConfig(t, t.TempDir(), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if defCfg.RenominationLimit != 1 || defCfg.settings().RenominationLimit != 1 {
+		t.Fatalf("default renomination_limit must be 1, got %d (%+v)", defCfg.RenominationLimit, defCfg.settings())
+	}
+	exCfg, err := loadConfig(filepath.Join("..", "..", exampleConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exCfg.RenominationLimit != 1 || exCfg.settings().RenominationLimit != 1 {
+		t.Fatalf("example config renomination_limit must be 1, got %d", exCfg.RenominationLimit)
+	}
+
+	for _, limit := range []int{-1, 0, 4} {
+		cfg, err := loadConfig(writeConfig(t, t.TempDir(), func(v map[string]any) {
+			v["allow_renomination"] = false
+			v["renomination_limit"] = limit
+		}))
+		if err == nil {
+			err = cfg.validateGroup()
+		}
+		if err == nil || !strings.Contains(err.Error(), "renomination_limit") {
+			t.Fatalf("validateGroup limit=%d: want error naming renomination_limit, got %v", limit, err)
+		}
+
+		workerCfg := testConfig(t)
+		workerCfg.AllowRenomination = false
+		workerCfg.RenominationLimit = limit
+		if _, err := openWorker(t.Context(), workerCfg, true, time.Now); err == nil || !strings.Contains(err.Error(), "renomination_limit") {
+			t.Fatalf("openWorker limit=%d: want error naming renomination_limit, got %v", limit, err)
+		}
+	}
+
+	multiPath := writeMultiGroupConfig(t, t.TempDir(), func(v map[string]any) {
+		v["groups"].([]map[string]any)[1]["renomination_limit"] = 3
+	})
+	multiCfg, err := loadConfig(multiPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groups, _, err := multiCfg.selectGroups("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if groups[0].RenominationLimit != 1 || groups[1].RenominationLimit != 3 {
+		t.Fatalf("want alpha=1 beta=3, got %d %d", groups[0].RenominationLimit, groups[1].RenominationLimit)
+	}
+
+	badMultiPath := writeMultiGroupConfig(t, t.TempDir(), func(v map[string]any) {
+		v["groups"].([]map[string]any)[1]["renomination_limit"] = 4
+	})
+	badMultiCfg, err := loadConfig(badMultiPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := badMultiCfg.selectGroups(""); err == nil || !strings.Contains(err.Error(), "group beta") || !strings.Contains(err.Error(), "renomination_limit") {
+		t.Fatalf("want group beta error naming renomination_limit, got %v", err)
+	}
+}

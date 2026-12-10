@@ -52,7 +52,15 @@ func (w wording) verdicts(finalized []domain.Nomination) []port.Reply {
 		if nomination.Status == domain.Certified {
 			verdicts[i] = fmt.Sprintf("Congratulations %s! You are officially a Generational Talent!", w.name(nomination.Number))
 		} else {
-			verdicts[i] = fmt.Sprintf("Rejected: %s did not get a unanimous vote (%d/%d yes).", w.name(nomination.Number), nomination.Count(domain.Yes), members)
+			line := fmt.Sprintf("Rejected: %s did not get a unanimous vote (%d/%d yes).", w.name(nomination.Number), nomination.Count(domain.Yes), members)
+			if w.bot.config.Settings.AllowRenomination {
+				if left := w.group.RenominationsRemaining(nomination.Person); left > 0 {
+					line = lines(line, fmt.Sprintf("Renominate (%d left): !gtrenominate %s. Pitch", left, w.person(nomination.Person)))
+				} else {
+					line = lines(line, w.person(nomination.Person)+" can't be renominated again.")
+				}
+			}
+			verdicts[i] = line
 		}
 		if strip := w.verdictStrip(nomination); strip != "" {
 			strips = append(strips, port.Reply{Attachment: strip})

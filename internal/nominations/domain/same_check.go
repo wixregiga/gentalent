@@ -158,6 +158,7 @@ func (g *Group) ProposeSameCheck(by MemberID, first, second Ref, at time.Time) (
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return SameCheck{}, err
 	}
@@ -198,6 +199,7 @@ func (g *Group) ClaimSameChecks() ([]SameCheck, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -232,6 +234,7 @@ func (g *Group) ResolveSameCheck(number SameCheckNumber, same bool, reason, prov
 			next.EnsureOneOpenFaceOffPerAwardShow(),
 			next.EnsureOneCompletedAwardShowPerPeriod(),
 			next.EnsureFaceOffWindowAtLeastOneHour(),
+			next.EnsureRenominationLimitWithinRange(),
 		); err != nil {
 			return SameCheck{}, err
 		}
@@ -271,6 +274,7 @@ func (g *Group) ResolveSameCheck(number SameCheckNumber, same bool, reason, prov
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return SameCheck{}, err
 	}
@@ -303,6 +307,7 @@ func (g *Group) FailSameCheck(number SameCheckNumber, at time.Time) (SameCheck, 
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return SameCheck{}, err
 	}
@@ -336,6 +341,7 @@ func (g *Group) AbandonInterruptedSameChecks(at time.Time) ([]SameCheck, error) 
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -374,6 +380,7 @@ func (g *Group) AgreeToSameCheck(by MemberID, number SameCheckNumber, at time.Ti
 			next.EnsureOneOpenFaceOffPerAwardShow(),
 			next.EnsureOneCompletedAwardShowPerPeriod(),
 			next.EnsureFaceOffWindowAtLeastOneHour(),
+			next.EnsureRenominationLimitWithinRange(),
 		); err != nil {
 			return SameCheck{}, err
 		}
@@ -411,6 +418,7 @@ func (g *Group) AgreeToSameCheck(by MemberID, number SameCheckNumber, at time.Ti
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return SameCheck{}, err
 	}
@@ -460,6 +468,7 @@ func (g *Group) RejectSameCheck(by MemberID, number SameCheckNumber, at time.Tim
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return SameCheck{}, false, err
 	}
@@ -521,6 +530,7 @@ func (g *Group) CountSameCheckReactions(number SameCheckNumber, reactions map[Me
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -554,6 +564,7 @@ func (g *Group) ExpireSameChecks(now time.Time) ([]SameCheck, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}

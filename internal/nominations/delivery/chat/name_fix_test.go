@@ -10,7 +10,7 @@ import (
 
 func fixesAllowed(percentage int) domain.Settings {
 	return domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, AllowRenomination: true,
-		AllowNameFixes: true, NameFixAgreementPercentage: percentage, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, WhoNominateDelay: 30 * time.Second, WhoNominateWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
+		AllowNameFixes: true, NameFixAgreementPercentage: percentage, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, WhoNominateDelay: 30 * time.Second, WhoNominateWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour, RenominationLimit: 1}
 }
 
 func TestAMisspelledNameIsFixedWhenEveryMemberAgrees(t *testing.T) {

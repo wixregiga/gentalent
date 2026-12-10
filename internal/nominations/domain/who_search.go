@@ -105,6 +105,7 @@ func (g *Group) SearchWho(by MemberID, description string, at time.Time) (WhoSea
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return WhoSearch{}, err
 	}
@@ -137,6 +138,7 @@ func (g *Group) ClaimWhoSearches() ([]WhoSearch, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -175,6 +177,7 @@ func (g *Group) ReceivePublicFigure(number WhoSearchNumber, figure PublicFigure)
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return WhoSearch{}, err
 	}
@@ -205,6 +208,7 @@ func (g *Group) FindNoOne(number WhoSearchNumber) (WhoSearch, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return WhoSearch{}, err
 	}
@@ -235,6 +239,7 @@ func (g *Group) FailWhoSearch(number WhoSearchNumber) (WhoSearch, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return WhoSearch{}, err
 	}
@@ -267,6 +272,7 @@ func (g *Group) AbandonInterruptedWhoSearches() ([]WhoSearch, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -321,6 +327,7 @@ func (g *Group) CountWhoReactions(number WhoSearchNumber, reactions map[MemberID
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return err
 	}
@@ -385,6 +392,7 @@ func (g *Group) NominateLikedWhoSearches(at time.Time) ([]WhoNominationOutcome, 
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}

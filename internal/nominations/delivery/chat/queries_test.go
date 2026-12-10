@@ -35,7 +35,7 @@ func TestHelp(t *testing.T) {
 	contains(t, h.say(alex, "!gthelp"), "3/3 YES certifies. Any NO denies forever.", "Name a Nomination by number or name: !!Y 12",
 		"Nominate: !gt Name. Pitch", "Vote: !!Y yes · !!N no · !!C clear", "Ideas for the bot: !gtfeedback your idea")
 	renominating := newHarness(t, domainSettingsWithRenomination())
-	contains(t, renominating.say(alex, "!gthelp"), "Any NO rejects.", "Renominate the rejected: !gtrenominate Name. Pitch")
+	contains(t, renominating.say(alex, "!gthelp"), "Any NO rejects.", "Renominate the rejected (up to 1 time): !gtrenominate Name. Pitch")
 }
 
 func TestStatus(t *testing.T) {

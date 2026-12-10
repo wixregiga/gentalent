@@ -24,6 +24,9 @@ func (g *Group) Finalize(by MemberID, refs []Ref, at time.Time) ([]Nomination, e
 		return nil, err
 	}
 	finalized := next.finalize(chosen, at)
+	if err := next.AssertFinalRejectionBansRenomination(finalized); err != nil {
+		return nil, err
+	}
 	if err := errors.Join(
 		next.EnsureGroupHasAtLeastTwoMembers(),
 		next.EnsureNominationLimitNotLessThanOne(),
@@ -40,6 +43,7 @@ func (g *Group) Finalize(by MemberID, refs []Ref, at time.Time) ([]Nomination, e
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -56,6 +60,9 @@ func (g *Group) FinalizeDue(now time.Time) ([]Nomination, error) {
 		}
 	}
 	finalized := next.finalize(due, now)
+	if err := next.AssertFinalRejectionBansRenomination(finalized); err != nil {
+		return nil, err
+	}
 	if err := errors.Join(
 		next.EnsureGroupHasAtLeastTwoMembers(),
 		next.EnsureNominationLimitNotLessThanOne(),
@@ -72,6 +79,7 @@ func (g *Group) FinalizeDue(now time.Time) ([]Nomination, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -108,6 +116,19 @@ func (g *Group) AssertFinalizedEarlyOnlyByNominator(member MemberID, nominations
 func (g *Group) AssertFinalizedAMinuteAfterTheLastVote(nomination Nomination, now time.Time) error {
 	if !nomination.Locked() || now.Sub(nomination.LockedAt) < ResultDelay {
 		return Refusal{Rule: FinalizedAMinuteAfterTheLastVote, Numbers: []NominationNumber{nomination.Number}}
+	}
+	return nil
+}
+
+func (g *Group) AssertFinalRejectionBansRenomination(finalized []Nomination) error {
+	for _, nomination := range finalized {
+		if nomination.Status != Rejected {
+			continue
+		}
+		canonical := g.canonical(nomination.Person)
+		if g.renominationsOf(canonical) >= g.settings.RenominationLimit && !g.persons[canonical].RenominationBanned {
+			return Refusal{Rule: FinalRejectionBansRenomination, Numbers: []NominationNumber{nomination.Number}}
+		}
 	}
 	return nil
 }
@@ -153,6 +174,14 @@ func (g *Group) finalize(nominations []Nomination, at time.Time) []Nomination {
 			nomination.Status = Certified
 		}
 		nomination.FinalizedAt = at
+		if nomination.Status == Rejected {
+			canonical := g.canonical(nomination.Person)
+			if g.renominationsOf(canonical) >= g.settings.RenominationLimit {
+				person := g.persons[canonical]
+				person.RenominationBanned = true
+				g.persons[canonical] = person
+			}
+		}
 		finalized = append(finalized, nomination.clone())
 	}
 	slices.SortFunc(finalized, func(a, b Nomination) int { return int(a.Number - b.Number) })

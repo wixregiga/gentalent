@@ -37,6 +37,7 @@ type config struct {
 	MemberOpenNominationLimit    int                   `json:"member_open_nomination_limit"`
 	SingleMessageNominationLimit int                   `json:"single_message_nomination_limit"`
 	AllowRenomination            bool                  `json:"allow_renomination"`
+	RenominationLimit            int                   `json:"renomination_limit"`
 	AllowNameFixes               bool                  `json:"allow_name_fixes"`
 	NameFixAgreementPercent      int                   `json:"name_fix_agreement_percent"`
 	NameFixHours                 int                   `json:"name_fix_hours"`
@@ -79,6 +80,7 @@ type configGroupOverride struct {
 	MemberOpenNominationLimit    *int              `json:"member_open_nomination_limit"`
 	SingleMessageNominationLimit *int              `json:"single_message_nomination_limit"`
 	AllowRenomination            *bool             `json:"allow_renomination"`
+	RenominationLimit            *int              `json:"renomination_limit"`
 	AllowNameFixes               *bool             `json:"allow_name_fixes"`
 	NameFixAgreementPercent      *int              `json:"name_fix_agreement_percent"`
 	NameFixHours                 *int              `json:"name_fix_hours"`
@@ -124,6 +126,7 @@ type groupConfig struct {
 	MemberOpenNominationLimit    int
 	SingleMessageNominationLimit int
 	AllowRenomination            bool
+	RenominationLimit            int
 	AllowNameFixes               bool
 	NameFixAgreementPercent      int
 	NameFixHours                 int
@@ -191,6 +194,7 @@ func loadConfig(path string) (config, error) {
 		GroupOpenNominationLimit:     1,
 		MemberOpenNominationLimit:    1,
 		SingleMessageNominationLimit: 3,
+		RenominationLimit:            1,
 		NameFixAgreementPercent:      100,
 		NameFixHours:                 24,
 		WhoSearchDailyLimit:          5,
@@ -316,6 +320,7 @@ func (c config) flatGroup() groupConfig {
 		MemberOpenNominationLimit:    c.MemberOpenNominationLimit,
 		SingleMessageNominationLimit: c.SingleMessageNominationLimit,
 		AllowRenomination:            c.AllowRenomination,
+		RenominationLimit:            c.RenominationLimit,
 		AllowNameFixes:               c.AllowNameFixes,
 		NameFixAgreementPercent:      c.NameFixAgreementPercent,
 		NameFixHours:                 c.NameFixHours,
@@ -427,6 +432,7 @@ func (c config) resolveGroups() ([]groupConfig, error) {
 			MemberOpenNominationLimit:    orDefault(g.MemberOpenNominationLimit, c.MemberOpenNominationLimit),
 			SingleMessageNominationLimit: orDefault(g.SingleMessageNominationLimit, c.SingleMessageNominationLimit),
 			AllowRenomination:            orDefault(g.AllowRenomination, c.AllowRenomination),
+			RenominationLimit:            orDefault(g.RenominationLimit, c.RenominationLimit),
 			AllowNameFixes:               orDefault(g.AllowNameFixes, c.AllowNameFixes),
 			NameFixAgreementPercent:      orDefault(g.NameFixAgreementPercent, c.NameFixAgreementPercent),
 			NameFixHours:                 orDefault(g.NameFixHours, c.NameFixHours),
@@ -552,6 +558,9 @@ func (g groupConfig) validateGroup() error {
 	}
 	if g.SingleMessageNominationLimit > mostNominationsPerMessage {
 		return fmt.Errorf("single_message_nomination_limit is %d; it must be at most %d", g.SingleMessageNominationLimit, mostNominationsPerMessage)
+	}
+	if g.RenominationLimit < 1 || g.RenominationLimit > 3 {
+		return fmt.Errorf("renomination_limit is %d; it must be between 1 and 3", g.RenominationLimit)
 	}
 	switch domain.SamePersonMode(g.SamePersonMode) {
 	case domain.SameModeAI, domain.SameModeVote, domain.SameModeOff:
@@ -703,6 +712,7 @@ func (g groupConfig) settings() domain.Settings {
 		MemberOpenNominationLimit:     g.MemberOpenNominationLimit,
 		SingleMessageNominationLimit:  g.SingleMessageNominationLimit,
 		AllowRenomination:             g.AllowRenomination,
+		RenominationLimit:             g.RenominationLimit,
 		AllowNameFixes:                g.AllowNameFixes,
 		NameFixAgreementPercentage:    g.NameFixAgreementPercent,
 		NameFixWindow:                 time.Duration(g.NameFixHours) * time.Hour,
@@ -808,6 +818,10 @@ func settingsError(err error) error {
 	var below domain.LimitBelowOne
 	if errors.As(err, &below) {
 		return fmt.Errorf("%s is %d; it must be at least 1", limitKeys[below.Limit], below.Value)
+	}
+	var renomLimit domain.RenominationLimitOutOfRange
+	if errors.As(err, &renomLimit) {
+		return fmt.Errorf("renomination_limit is %d; it must be between 1 and 3", renomLimit.Value)
 	}
 	var percentage domain.AgreementPercentageOutOfRange
 	if errors.As(err, &percentage) {

@@ -10,7 +10,7 @@ import (
 )
 
 func loadPersons(ctx context.Context, tx *sql.Tx) ([]domain.Person, error) {
-	rows, err := tx.QueryContext(ctx, "SELECT id, name, COALESCE(merged_into, '') FROM persons ORDER BY id")
+	rows, err := tx.QueryContext(ctx, "SELECT id, name, COALESCE(merged_into, ''), renomination_banned FROM persons ORDER BY id")
 	if err != nil {
 		return nil, fmt.Errorf("load persons: %w", err)
 	}
@@ -19,9 +19,11 @@ func loadPersons(ctx context.Context, tx *sql.Tx) ([]domain.Person, error) {
 	index := map[domain.PersonID]int{}
 	for rows.Next() {
 		var person domain.Person
-		if err := rows.Scan(&person.ID, &person.Name, &person.MergedInto); err != nil {
+		var banned int
+		if err := rows.Scan(&person.ID, &person.Name, &person.MergedInto, &banned); err != nil {
 			return nil, fmt.Errorf("load persons: %w", err)
 		}
+		person.RenominationBanned = banned != 0
 		index[person.ID] = len(persons)
 		persons = append(persons, person)
 	}
@@ -58,12 +60,17 @@ func savePersons(ctx context.Context, tx *sql.Tx, before, after []domain.Person)
 		old, existed := was[person.ID]
 		switch {
 		case !existed:
-			if _, err := tx.ExecContext(ctx, "INSERT INTO persons(id, name, merged_into) VALUES(?, ?, NULL)", person.ID, person.Name); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO persons(id, name, merged_into, renomination_banned) VALUES(?, ?, NULL, ?)", person.ID, person.Name, boolInt(person.RenominationBanned)); err != nil {
 				return fmt.Errorf("save Person %s: %w", person.ID, err)
 			}
 		case old.Name != person.Name:
 			if _, err := tx.ExecContext(ctx, "UPDATE persons SET name = ? WHERE id = ?", person.Name, person.ID); err != nil {
 				return fmt.Errorf("save the name of Person %s: %w", person.ID, err)
+			}
+		}
+		if existed && old.RenominationBanned != person.RenominationBanned {
+			if _, err := tx.ExecContext(ctx, "UPDATE persons SET renomination_banned = ? WHERE id = ?", boolInt(person.RenominationBanned), person.ID); err != nil {
+				return fmt.Errorf("save the renomination ban of Person %s: %w", person.ID, err)
 			}
 		}
 		for _, spelling := range old.Spellings {
@@ -98,4 +105,11 @@ func savePersons(ctx context.Context, tx *sql.Tx, before, after []domain.Person)
 		}
 	}
 	return nil
+}
+
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
 }

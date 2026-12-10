@@ -17,7 +17,7 @@ func locked(number domain.NominationNumber, person domain.Person, nominator memb
 	return nomination
 }
 
-var severalAtOnce = domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour}
+var severalAtOnce = domain.Settings{GroupOpenNominationLimit: 3, MemberOpenNominationLimit: 3, SingleMessageNominationLimit: 3, NameFixAgreementPercentage: 100, NameFixWindow: 24 * time.Hour, SamePersonAgreementPercentage: 100, SamePersonWindow: 24 * time.Hour, FaceOffWindow: 24 * time.Hour, RenominationLimit: 1}
 
 func TestCertifiedByUnanimousYes(t *testing.T) {
 	group := newGroup(t, severalAtOnce, locked(1, ada, alex, domain.Yes, today), locked(2, grace, alex, domain.No, today))
@@ -136,4 +136,75 @@ func TestFinalizedAMinuteAfterTheLastVote(t *testing.T) {
 	if got := nomination(t, group, 3); !got.Open() {
 		t.Fatalf("an unlocked Nomination is never finalized by the timer, got %+v", got)
 	}
+}
+
+func TestFinalRejectionBansRenomination(t *testing.T) {
+	settings := severalAtOnce
+	settings.AllowRenomination = true
+
+	initial := newGroup(t, settings, locked(1, ada, alex, domain.No, today))
+	if _, err := initial.Finalize(alex.ID, nil, today); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := initial.Person(ada.ID); p.RenominationBanned || initial.RenominationsRemaining(ada.ID) != 1 {
+		t.Fatalf("initial rejection must not ban, got %+v remaining=%d", p, initial.RenominationsRemaining(ada.ID))
+	}
+
+	group := newGroup(t, settings, finalized(1, ada, domain.Rejected), locked(2, ada, blair, domain.No, today),
+		finalized(3, grace, domain.Rejected), locked(4, grace, casey, domain.No, today),
+		finalized(5, katherine, domain.Rejected), locked(6, katherine, alex, domain.Yes, today))
+	if _, err := group.Finalize(blair.ID, []domain.Ref{{Number: 2}}, today); err != nil {
+		t.Fatalf("Finalize: %v", err)
+	}
+	if p, _ := group.Person(ada.ID); !p.RenominationBanned {
+		t.Fatal("Finalize rejecting final renomination must ban Ada")
+	}
+	if _, err := group.FinalizeDue(today.Add(time.Minute)); err != nil {
+		t.Fatalf("FinalizeDue: %v", err)
+	}
+	if p, _ := group.Person(grace.ID); !p.RenominationBanned {
+		t.Fatal("FinalizeDue rejecting final renomination must ban Grace")
+	}
+	if p, _ := group.Person(katherine.ID); p.RenominationBanned {
+		t.Fatal("certifying final renomination must not ban Katherine")
+	}
+	for _, person := range []domain.Person{ada, grace} {
+		_, err := group.Renominate(casey.ID, candidates(person), today)
+		refusal(t, err, domain.BannedPersonNeverRenominated)
+	}
+
+	twoSettings := settings
+	twoSettings.RenominationLimit = 2
+	twoGroup := newGroup(t, twoSettings, finalized(1, ada, domain.Rejected), locked(2, ada, blair, domain.No, today))
+	if _, err := twoGroup.Finalize(blair.ID, nil, today); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := twoGroup.Person(ada.ID); p.RenominationBanned || twoGroup.RenominationsRemaining(ada.ID) != 1 {
+		t.Fatalf("first rejected renomination under limit 2 must not ban, got %+v remaining=%d", p, twoGroup.RenominationsRemaining(ada.ID))
+	}
+	opened, err := twoGroup.Renominate(casey.ID, candidates(ada), today)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := twoGroup.CastVote(alex.ID, []domain.Ballot{{Nomination: domain.Ref{Number: opened[0].Number}, Vote: domain.No}}, today); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := twoGroup.CastVote(blair.ID, []domain.Ballot{{Nomination: domain.Ref{Number: opened[0].Number}, Vote: domain.Yes}}, today); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := twoGroup.Finalize(casey.ID, nil, today); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := twoGroup.Person(ada.ID); !p.RenominationBanned {
+		t.Fatal("second rejected renomination under limit 2 must ban")
+	}
+	raisedSettings := twoSettings
+	raisedSettings.RenominationLimit = 3
+	adaBanned, _ := twoGroup.Person(ada.ID)
+	reopened, err := domain.NewGroup("group-test", memberIDs, raisedSettings, []domain.Person{adaBanned}, twoGroup.Nominations(), nil, nil, nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = reopened.Renominate(alex.ID, candidates(ada), today)
+	refusal(t, err, domain.BannedPersonNeverRenominated)
 }
