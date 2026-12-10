@@ -190,7 +190,7 @@ func TestEngineRunsMakeCaseInBackgroundReportsBusyAndDeliversEvenAfterFaceOffClo
 		if err := bot.engine.relay(t.Context()); err != nil {
 			t.Fatalf("relay: %v", err)
 		}
-		if err := bot.engine.flusher.Flush(t.Context()); err != nil {
+		if err := bot.engine.flush(t.Context()); err != nil {
 			t.Fatalf("flush: %v", err)
 		}
 	case <-time.After(5 * time.Second):

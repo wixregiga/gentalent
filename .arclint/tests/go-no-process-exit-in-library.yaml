@@ -1,18 +1,10 @@
 rule: go/no-process-exit-in-library
 files:
   go.mod: "module gentalent\n\ngo 1.27\n\nrequire (\n\tgithub.com/beeper/desktop-api-go/v6 v6.0.0\n\tmodernc.org/sqlite v1.40.0\n)\n"
-  internal/messaging/app/command/poll.go: "package command\n\nimport \"log\"\n\nfunc Stop(err error) {\n\tlog.Fatal(err)\n}\n"
-  cmd/gentalent/main.go: 'package main
-
-
-    import "os"
-
-
-    func main() { os.Exit(2) }
-
-    '
+  internal/messaging/app/command/poll.go: "package command\n\nimport l \"log\"\n\nfunc Stop(err error) {\n\tl.Fatal(err)\n}\n"
+  cmd/gentalent/main.go: "package main\n\nimport \"os\"\n\nfunc main() { os.Exit(2) }\n"
 expect:
 - kind: violation
   path: internal/messaging/app/command/poll.go
   line: 6
-  message: forbidden content matching /\b(os\.Exit|log\.(Fatal|Fatalf|Fatalln|Panic|Panicf|Panicln))\s*\(/
+  message: "forbidden call to log.Fatal: only cmd decides to end the process"

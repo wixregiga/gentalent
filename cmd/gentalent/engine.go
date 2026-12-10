@@ -22,6 +22,7 @@ import (
 	"gentalent/internal/nominations/delivery/chat"
 	"gentalent/internal/nominations/domain"
 	nport "gentalent/internal/nominations/port"
+	"gentalent/internal/shared/logging"
 )
 
 type engine struct {
@@ -104,7 +105,7 @@ func newEngineWithWorkerSlots(cfg groupConfig, w *workerDatabases, p platform, a
 		poller:        mcommand.Poller{Platform: p.reader, Store: w.inbox, Group: group},
 		replies:       mcommand.Enqueuer{Store: w.inbox},
 		reactions:     mquery.ReactionReader{Replies: w.inbox, Platform: p.reader, Group: group},
-		flusher:       mcommand.Flusher{Store: w.inbox, Sender: p.sender, Reader: p.delivery, Log: log},
+		flusher:       mcommand.Flusher{Store: w.inbox, Sender: p.sender, Reader: p.delivery},
 		photos:        newPhotoSearchesWithSlots(ai.finder, cfg.PhotoSearchWorkers, photoSlots, log),
 		who:           newWhoSearchesWithSlots(ai.identifier, cfg.PhotoSearchWorkers, whoSlots, log),
 		same:          same,
@@ -218,7 +219,7 @@ func (e *engine) once(ctx context.Context) error {
 			}
 		}
 	}
-	return errors.Join(e.relay(ctx), e.flusher.Flush(ctx))
+	return errors.Join(e.relay(ctx), e.flush(ctx))
 }
 
 func (e *engine) report(ctx context.Context, err error) {
@@ -293,7 +294,25 @@ func (e *engine) cycle(ctx context.Context) error {
 	}
 	claimed := errors.Join(e.claimPhotoSearches(ctx), e.claimWhoSearches(ctx), e.claimSameChecks(ctx), championClaim, caseClaim)
 	relay := e.relay(ctx)
-	return errors.Join(attached, faceOffErr, inbox, snapshotErr, reactions, due, lapsed, likedWho, settledErr, awards, claimed, relay, e.flusher.Flush(ctx))
+	return errors.Join(attached, faceOffErr, inbox, snapshotErr, reactions, due, lapsed, likedWho, settledErr, awards, claimed, relay, e.flush(ctx))
+}
+
+func (e *engine) flush(ctx context.Context) error {
+	notices, err := e.flusher.Flush(ctx)
+	for _, notice := range notices {
+		switch notice.Kind {
+		case mcommand.DeliveryMissingPending:
+			e.log.WarnContext(ctx, "pending reply no longer resolves; check the thread, then use resolve-send",
+				logging.KeyReplyKey, notice.Key, logging.KeyError, notice.Err)
+		case mcommand.DeliveryDuplicateMessage:
+			e.log.WarnContext(ctx, "message is already recorded for another reply; check the thread, then use resolve-send",
+				logging.KeyReplyKey, notice.Key, logging.KeyMessage, notice.MessageID)
+		case mcommand.DeliveryRecorded:
+			e.log.InfoContext(ctx, "reply delivery",
+				logging.KeyReplyKey, notice.Key, logging.KeyStatus, notice.Status, logging.KeyMessage, notice.MessageID)
+		}
+	}
+	return err
 }
 
 func (e *engine) checkAwardShows(ctx context.Context, now time.Time, snapshot chat.PollSnapshot, faceOffChanged, nudged bool) (bool, error) {

@@ -1,0 +1,9 @@
+rule: core/deterministic
+files:
+  go.mod: "module gentalent\n\ngo 1.27\n"
+  internal/nominations/domain/pick.go: "package domain\n\nimport (\n\t\"math/rand/v2\"\n\t\"time\"\n)\n\nfunc Seeded(seed uint64) int {\n\trng := rand.New(rand.NewPCG(seed, seed))\n\treturn rng.IntN(10)\n}\n\nfunc Ambient() time.Time {\n\treturn time.Now()\n}\n"
+expect:
+- kind: violation
+  path: internal/nominations/domain/pick.go
+  line: 14
+  message: "forbidden call to time.Now: inject a clock or timestamp instead of reading ambient wall time in core"

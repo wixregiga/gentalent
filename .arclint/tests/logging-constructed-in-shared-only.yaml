@@ -1,0 +1,14 @@
+rule: logging/constructed-in-shared-only
+files:
+  go.mod: "module gentalent\n\ngo 1.27\n"
+  cmd/gentalent/run.go: "package main\n\nimport (\n\t\"io\"\n\t\"log/slog\"\n)\n\nfunc bad(w io.Writer) *slog.Logger {\n\treturn slog.New(slog.NewTextHandler(w, nil))\n}\n"
+  internal/shared/logging/logger.go: "package logging\n\nimport (\n\t\"io\"\n\t\"log/slog\"\n)\n\nfunc New(w io.Writer) *slog.Logger {\n\treturn slog.New(slog.NewTextHandler(w, nil))\n}\n"
+expect:
+- kind: violation
+  path: cmd/gentalent/run.go
+  line: 9
+  message: "forbidden call to log/slog.New: construct loggers through internal/shared/logging instead of calling slog.New directly"
+- kind: violation
+  path: cmd/gentalent/run.go
+  line: 9
+  message: "forbidden call to log/slog.NewTextHandler: construct loggers through internal/shared/logging instead of calling slog.New directly"

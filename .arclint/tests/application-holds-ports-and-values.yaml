@@ -1,0 +1,14 @@
+rule: application/holds-ports-and-values
+files:
+  go.mod: "module gentalent\n\ngo 1.27\n"
+  internal/messaging/port/store.go: "package port\n\ntype Store interface{ Save() error }\n"
+  internal/messaging/app/command/flush.go: "package command\n\nimport (\n\t\"log/slog\"\n\t\"time\"\n\n\t\"gentalent/internal/messaging/port\"\n)\n\ntype Flusher struct {\n\tStore port.Store\n\tNow   func() time.Time\n\tLog   *slog.Logger\n\tHook  func(string)\n}\n"
+expect:
+- kind: violation
+  path: internal/messaging/app/command/flush.go
+  line: 13
+  message: "field Flusher.Log holds log/slog.Logger; application use cases hold only ports and value types"
+- kind: violation
+  path: internal/messaging/app/command/flush.go
+  line: 14
+  message: "field Flusher.Hook holds function type func(string); inject a port interface instead"

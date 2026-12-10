@@ -1,0 +1,10 @@
+rule: cqrs/one-use-case-per-file
+files:
+  go.mod: "module gentalent\n\ngo 1.27\n"
+  internal/ai/app/command/two.go: "package command\n\ntype First struct{}\n\nfunc (First) Run() {}\n\ntype Second struct{}\n\nfunc (Second) Run() {}\n"
+  internal/ai/app/command/one.go: "package command\n\ntype Request struct{ Name string }\n\ntype Handler struct{}\n\nfunc (Handler) Handle(Request) {}\n"
+expect:
+- kind: violation
+  path: internal/ai/app/command/two.go
+  line: 7
+  message: "internal/ai/app/command/two.go declares multiple use cases (First, Second); split each command or query into its own file"
