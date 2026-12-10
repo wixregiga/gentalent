@@ -86,6 +86,7 @@ func (g *Group) Nominate(by MemberID, candidates []Candidate, at time.Time) ([]N
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -107,6 +108,12 @@ func (g *Group) Renominate(by MemberID, candidates []Candidate, at time.Time) ([
 	}
 	for k, person := range people {
 		if err := next.AssertRenominatedOnlyWhenRejected(person, candidates[k].Spelling); err != nil {
+			return nil, err
+		}
+		if err := next.AssertBannedPersonNeverRenominated(person); err != nil {
+			return nil, err
+		}
+		if err := next.AssertRenominatedWithinRenominationLimit(person); err != nil {
 			return nil, err
 		}
 	}
@@ -139,6 +146,7 @@ func (g *Group) Renominate(by MemberID, candidates []Candidate, at time.Time) ([
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -155,7 +163,7 @@ func (g *Group) AssertRenominatedOnlyThroughRenomination(person PersonID) error 
 	return Refusal{
 		Rule:        RenominatedOnlyThroughRenomination,
 		Numbers:     []NominationNumber{latest.Number},
-		Renominable: g.settings.AllowRenomination && latest.Status == Rejected,
+		Renominable: g.RenominationsRemaining(person) > 0,
 	}
 }
 
@@ -175,6 +183,37 @@ func (g *Group) AssertRenominatedOnlyWhenGroupAllows() error {
 		return Refusal{Rule: RenominatedOnlyWhenGroupAllows}
 	}
 	return nil
+}
+
+func (g *Group) AssertBannedPersonNeverRenominated(person PersonID) error {
+	canonical := g.canonical(person)
+	p, ok := g.persons[canonical]
+	if !ok || !p.RenominationBanned {
+		return nil
+	}
+	refusal := Refusal{Rule: BannedPersonNeverRenominated, Ref: Ref{Person: canonical}}
+	if i, ok := g.latestOf(canonical); ok {
+		refusal.Numbers = []NominationNumber{g.nominations[i].Number}
+	}
+	return refusal
+}
+
+func (g *Group) AssertRenominatedWithinRenominationLimit(person PersonID) error {
+	canonical := g.canonical(person)
+	used := g.renominationsOf(canonical)
+	if used < g.settings.RenominationLimit {
+		return nil
+	}
+	refusal := Refusal{
+		Rule:  RenominatedWithinRenominationLimit,
+		Ref:   Ref{Person: canonical},
+		Used:  used,
+		Limit: g.settings.RenominationLimit,
+	}
+	if i, ok := g.latestOf(canonical); ok {
+		refusal.Numbers = []NominationNumber{g.nominations[i].Number}
+	}
+	return refusal
 }
 
 func (g *Group) AssertNominationsPerMessageWithinLimit(count int) error {

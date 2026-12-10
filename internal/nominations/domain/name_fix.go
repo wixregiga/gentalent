@@ -138,6 +138,7 @@ func (g *Group) ProposeNameFix(by MemberID, proposal NameFixProposal, at time.Ti
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return NameFix{}, err
 	}
@@ -189,6 +190,7 @@ func (g *Group) AgreeToNameFix(by MemberID, nomination NominationNumber, at time
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return NameFix{}, err
 	}
@@ -235,6 +237,7 @@ func (g *Group) StopNameFix(by MemberID, nomination NominationNumber, at time.Ti
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return NameFix{}, err
 	}
@@ -296,6 +299,7 @@ func (g *Group) CountNameFixReactions(number NameFixNumber, reactions map[Member
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -329,6 +333,7 @@ func (g *Group) ExpireNameFixes(now time.Time) ([]NameFix, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}

@@ -108,7 +108,7 @@ in `<media_dir>/shame-gifs/`. Pass `--group <name>` to `run`, `arm`, `doctor`, `
 `feedback`, `busy`, `backup`, or `resolve-send` to target one group (`resolve-send` requires
 `--group` when multiple groups are configured; `status` and `feedback` return JSON keyed by
 group name when no `--group` is given). It also reads `group_open_nomination_limit` and `member_open_nomination_limit` (default 1),
-`single_message_nomination_limit` (3), `allow_renomination` (false),
+`single_message_nomination_limit` (3), `allow_renomination` (false), `renomination_limit` (1, from 1 to 3),
 `allow_name_fixes` (false), `name_fix_agreement_percent` (100, the share of Members whose
 agreement fixes a name), `name_fix_hours` (24, how long a proposed fix waits before it
 lapses), `same_person_mode` (`"ai"`, `"vote"`, or `"off"`; default `"ai"`),
@@ -124,7 +124,7 @@ face-offs over `awards_pacing_days`, 28; `"immediate"` opens each as the last cl
 `awards_face_off_hours` (24), `awards_tiebreak` (`"creator"`, the `owner_id`'s vote, or `"coin_flip"`),
 `awards_choice_emojis` (`["1️⃣", "2️⃣"]`), `awards_champion_media_mode` (`"ai_portrait"` searches
 for a portrait with the AI providers; `"crowned_photo"` crowns the Champion's best nomination photo),
-and `photo_search_workers` (3, the concurrent searches it runs per worker pool); a nomination limit below one, a negative who search limit or delay/window, a
+and `photo_search_workers` (3, the concurrent searches it runs per worker pool); a nomination limit below one, a `renomination_limit` outside 1 to 3, a negative who search limit or delay/window, a
 percentage outside 1 to 100, invalid `same_person_mode`, blank/overlapping reaction emojis, a window under an hour, an unknown
 `timezone`, award pacing, tiebreak or media mode, or anything but two distinct `awards_choice_emojis` refuses to start. `mise run test` runs the Go suite and the deploy and ship script checks.
 

@@ -34,6 +34,7 @@ type Settings struct {
 	MemberOpenNominationLimit     int
 	SingleMessageNominationLimit  int
 	AllowRenomination             bool
+	RenominationLimit             int
 	AllowNameFixes                bool
 	NameFixAgreementPercentage    int
 	NameFixWindow                 time.Duration
@@ -157,4 +158,12 @@ type InvalidTiebreakPolicy struct {
 
 func (e InvalidTiebreakPolicy) Error() string {
 	return fmt.Sprintf("unknown face-off tiebreak policy %q", e.Value)
+}
+
+type RenominationLimitOutOfRange struct {
+	Value int
+}
+
+func (e RenominationLimitOutOfRange) Error() string {
+	return fmt.Sprintf("the renomination limit is %d; it must be between 1 and 3", e.Value)
 }

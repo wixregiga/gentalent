@@ -148,6 +148,7 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 		group.EnsureOneOpenFaceOffPerAwardShow(),
 		group.EnsureOneCompletedAwardShowPerPeriod(),
 		group.EnsureFaceOffWindowAtLeastOneHour(),
+		group.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return nil, err
 	}
@@ -339,6 +340,40 @@ func (g *Group) EnsureCertifiedByUnanimousYes() error {
 		}
 	}
 	return nil
+}
+
+func (g *Group) EnsureRenominationLimitWithinRange() error {
+	if limit := g.settings.RenominationLimit; limit < 1 || limit > 3 {
+		return RenominationLimitOutOfRange{Value: limit}
+	}
+	return nil
+}
+
+func (g *Group) renominationsOf(person PersonID) int {
+	canonical := g.canonical(person)
+	count := 0
+	for _, nomination := range g.nominations {
+		if nomination.Person == canonical && nomination.MergedInto == "" {
+			count++
+		}
+	}
+	return max(0, count-1)
+}
+
+func (g *Group) RenominationsRemaining(person PersonID) int {
+	if !g.settings.AllowRenomination {
+		return 0
+	}
+	canonical := g.canonical(person)
+	p, ok := g.persons[canonical]
+	if !ok || p.RenominationBanned {
+		return 0
+	}
+	i, ok := g.latestOf(canonical)
+	if !ok || g.nominations[i].Status != Rejected {
+		return 0
+	}
+	return max(0, g.settings.RenominationLimit-g.renominationsOf(canonical))
 }
 
 func (g *Group) clone() *Group {

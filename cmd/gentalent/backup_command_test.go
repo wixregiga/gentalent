@@ -121,7 +121,7 @@ func ballotState(t *testing.T, path string) (version int, tables []string) {
 	if version, err = sqlitedb.Version(context.Background(), db); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := db.Query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+	rows, err := db.Query("SELECT type || ' ' || name || ' ' || COALESCE(sql, '') FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -219,3 +219,25 @@ func TestOnlyADescribedDoubleBangStartsAWhoSearch(t *testing.T) {
 	}
 	contains(t, h.say(alex, "!gthelp"), "!!gtwho")
 }
+
+func TestWhoAnswerRespectsRenominationAvailability(t *testing.T) {
+	settings := whoAllowed(5)
+	h := newHarness(t, settings)
+	reject(t, h, "Ada Lovelace")
+
+	s1 := h.startWho(blair, "the woman who wrote the first computer program")
+	r1 := h.answerWho(chat.WhoResult{Number: s1.Number, Name: "Ada Lovelace", Blurb: "A mathematician.", Photo: s1.Dir + "/ada.jpg"})
+	contains(t, r1.Text, "Already in: rejected, #1. Renominate: !gtrenominate Ada Lovelace. Pitch")
+
+	h.send(blair, "!gtrenominate Ada Lovelace. Engines")
+	h.send(alex, "!!Y")
+	h.send(casey, "!!N")
+	h.send(blair, "!final")
+
+	s2 := h.startWho(casey, "the enchantress of numbers")
+	r2 := h.answerWho(chat.WhoResult{Number: s2.Number, Name: "Ada Lovelace", Blurb: "A mathematician.", Photo: s2.Dir + "/ada.jpg"})
+	contains(t, r2.Text, "Already in: rejected, #2 (can't be renominated again).")
+	if strings.Contains(r2.Text, "!gtrenominate") {
+		t.Fatalf("banned !gtwho answer must not suggest renomination, got %q", r2.Text)
+	}
+}

@@ -13,10 +13,11 @@ type PersonID string
 type Spelling string
 
 type Person struct {
-	ID         PersonID
-	Name       string
-	Spellings  []Spelling
-	MergedInto PersonID
+	ID                 PersonID
+	Name               string
+	Spellings          []Spelling
+	MergedInto         PersonID
+	RenominationBanned bool
 }
 
 func (p Person) SpelledAs(spelling Spelling) bool {

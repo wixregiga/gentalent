@@ -130,7 +130,7 @@ func TestMigrationSixUpgradesFromFiveAndProtectsEndedCases(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	migrateBetween(t, db, 5, 6)
+	migrateBetween(t, db, 5, len(sqlite.Migrations()))
 
 	s := awardSettings
 	s.AllowFaceOffCase = true

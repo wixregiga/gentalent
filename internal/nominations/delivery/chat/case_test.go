@@ -25,6 +25,7 @@ func caseChatBot(t *testing.T, singleBangAI, allowCase bool) (*chat.Bot, *fakePo
 		SamePersonWindow:             24 * time.Hour,
 		Creator:                      alex.ID,
 		FaceOffWindow:                24 * time.Hour,
+		RenominationLimit:            1,
 		AwardShowPacing:              domain.AwardPacingImmediate,
 		AwardShowPacingSpan:          28 * 24 * time.Hour,
 		AwardShowTiebreak:            domain.TiebreakCreator,

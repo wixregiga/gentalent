@@ -120,6 +120,54 @@ func TestRenomination(t *testing.T) {
 	contains(t, h.say(casey, "!gtrenominate Remy Quill. Pitch"), "Never nominated: Remy Quill. Nominate: !gt Remy Quill. Pitch")
 }
 
+func TestRenominationLimitAndBanReplies(t *testing.T) {
+	settings := oneAtATime
+	settings.AllowRenomination = true
+	h := newHarness(t, settings)
+
+	h.send(alex, "!gt Juno Vale. Pitch")
+	h.send(blair, "!!N")
+	h.send(casey, "!!Y")
+	firstVerdict := h.say(alex, "!final")
+	contains(t, firstVerdict, "Rejected: Juno Vale (#1)", "Renominate (1 left): !gtrenominate Juno Vale. Pitch")
+
+	h.send(blair, "!gtrenominate Juno Vale. Better pitch")
+	h.send(alex, "!!Y")
+	h.send(casey, "!!N")
+	bannedVerdict := h.say(blair, "!final")
+	contains(t, bannedVerdict, "Rejected: Juno Vale (#2)", "Juno Vale can't be renominated again.")
+	if strings.Contains(bannedVerdict, "!gtrenominate") {
+		t.Fatalf("banned verdict must not suggest renomination, got %q", bannedVerdict)
+	}
+
+	gtBanned := h.say(casey, "!gt Juno Vale. Again")
+	if gtBanned != "Rejected before: Juno Vale (#2). They can't be renominated again." {
+		t.Fatalf("banned !gt reply mismatch: got %q", gtBanned)
+	}
+	if got := h.say(casey, "!gtrenominate Juno Vale. Again"); got != "Juno Vale (#2) is banned from renomination and can't be renominated again." {
+		t.Fatalf("banned !gtrenominate reply mismatch: got %q", got)
+	}
+
+	lowered := newHarness(t, settings)
+	lowered.ports.persons = []domain.Person{{ID: "p-remy", Name: "Remy Quill", Spellings: []domain.Spelling{"remyquill"}}}
+	noVotes := map[domain.MemberID]domain.Vote{alex.ID: domain.Yes, blair.ID: domain.Yes, casey.ID: domain.No}
+	lowered.ports.nominations = []domain.Nomination{
+		{Number: 1, Person: "p-remy", Nominator: alex.ID, Status: domain.Rejected, Votes: noVotes},
+		{Number: 2, Person: "p-remy", Nominator: blair.ID, Status: domain.Rejected, Votes: noVotes},
+	}
+	if got := lowered.say(casey, "!gtrenominate Remy Quill. Again"); got != "No renominations left for Remy Quill (#2) (1/1 used). They can't be renominated again." {
+		t.Fatalf("lowered limit !gtrenominate reply mismatch: got %q", got)
+	}
+	if got := lowered.say(casey, "!gt Remy Quill. Again"); got != "Rejected before: Remy Quill (#2). They can't be renominated again." {
+		t.Fatalf("lowered limit !gt reply mismatch: got %q", got)
+	}
+
+	settings3 := settings
+	settings3.RenominationLimit = 3
+	h3 := newHarness(t, settings3)
+	contains(t, h3.say(alex, "!gthelp"), "Renominate the rejected (up to 3 times): !gtrenominate Name. Pitch")
+}
+
 func TestHelpStatusAndListAskForNoPhotos(t *testing.T) {
 	h := newHarness(t, oneAtATime)
 	for _, text := range []string{"!gthelp", "!gtstatus", "!gtlist", "!gt Juno Vale. Pitch"} {

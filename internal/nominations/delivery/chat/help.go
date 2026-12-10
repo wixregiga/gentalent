@@ -71,7 +71,11 @@ func (b *Bot) help(ctx context.Context, from Member, msg Message, match []string
 	}
 	if b.config.Settings.AllowRenomination {
 		rule = "Any NO rejects."
-		renominate = "Renominate the rejected: !gtrenominate Name. Pitch"
+		times := "1 time"
+		if b.config.Settings.RenominationLimit != 1 {
+			times = fmt.Sprintf("%d times", b.config.Settings.RenominationLimit)
+		}
+		renominate = fmt.Sprintf("Renominate the rejected (up to %s): !gtrenominate Name. Pitch", times)
 	}
 	v := b.config.votePrefix()
 	return b.say(ctx, msg, sections(

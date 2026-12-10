@@ -54,7 +54,7 @@ func testConfig(t *testing.T) groupConfig {
 		MediaDir:            filepath.Join(dir, "media"),
 		GifDir:              filepath.Join(dir, "media", "shame-gifs"),
 		PollSeconds:         1, PhotoLayout: "individual", PhotoSearchWorkers: 2,
-		GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3,
+		GroupOpenNominationLimit: 2, MemberOpenNominationLimit: 1, SingleMessageNominationLimit: 3, RenominationLimit: 1,
 		NameFixAgreementPercent: 100, NameFixHours: 24, WhoSearchDailyLimit: 5,
 		SamePersonMode: "ai", SamePersonAgreementPercent: 100, SamePersonHours: 24,
 		WhoNominateDelaySeconds: 30, WhoNominateHours: 24,

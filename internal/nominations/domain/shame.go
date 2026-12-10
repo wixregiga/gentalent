@@ -65,6 +65,7 @@ func (g *Group) Shame(shame Shame, about Ref) (Shame, error) {
 		next.EnsureOneOpenFaceOffPerAwardShow(),
 		next.EnsureOneCompletedAwardShowPerPeriod(),
 		next.EnsureFaceOffWindowAtLeastOneHour(),
+		next.EnsureRenominationLimitWithinRange(),
 	); err != nil {
 		return Shame{}, err
 	}

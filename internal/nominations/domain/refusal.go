@@ -15,6 +15,9 @@ const (
 	RenominatedOnlyThroughRenomination         Rule = "renominated-only-through-renomination"
 	RenominatedOnlyWhenRejected                Rule = "renominated-only-when-rejected"
 	RenominatedOnlyWhenGroupAllows             Rule = "renominated-only-when-group-allows"
+	RenominatedWithinRenominationLimit         Rule = "renominated-within-renomination-limit"
+	BannedPersonNeverRenominated               Rule = "banned-person-never-renominated"
+	FinalRejectionBansRenomination             Rule = "final-rejection-bans-renomination"
 	PhotosSearchedAtMostOncePerNomination      Rule = "photos-searched-at-most-once-per-nomination"
 	VoteNamesItsNomination                     Rule = "vote-names-its-nomination"
 	VotesChangeUntilTheLastVote                Rule = "votes-change-until-the-last-vote"
@@ -88,6 +91,7 @@ type Refusal struct {
 	Numbers     []NominationNumber
 	Ref         Ref
 	Limit       int
+	Used        int
 	Room        int
 	Renominable bool
 	Fix         NameFixNumber
