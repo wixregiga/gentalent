@@ -155,61 +155,68 @@ func NewBot(config Config, ports Ports) *Bot {
 type route struct {
 	pattern     *regexp.Regexp
 	checkAwards bool
-	run         func(b *Bot, ctx context.Context, from Member, msg Message, match []string) error
+	run         func(b *Bot, ctx context.Context, from Member, msg Message, match []string) ([]ParseNotice, error)
+}
+
+func plainRoute(fn func(b *Bot, ctx context.Context, from Member, msg Message, match []string) error) func(b *Bot, ctx context.Context, from Member, msg Message, match []string) ([]ParseNotice, error) {
+	return func(b *Bot, ctx context.Context, from Member, msg Message, match []string) ([]ParseNotice, error) {
+		return nil, fn(b, ctx, from, msg, match)
+	}
 }
 
 var routes = []route{
-	{pattern: regexp.MustCompile(`(?i)^!{1,2}gthelp\s*$`), run: (*Bot).help},
-	{pattern: regexp.MustCompile(`(?i)^!{1,2}gtstatus\s*$`), checkAwards: true, run: (*Bot).status},
-	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtlist(?:\s+(.*))?$`), checkAwards: true, run: (*Bot).list},
-	{pattern: regexp.MustCompile(`(?is)^!gtshame(?:\s+(.*))?$`), run: (*Bot).shameOver},
-	{pattern: regexp.MustCompile(`(?is)^!gt(feedback|suggest)(?:\s+(.*))?$`), run: (*Bot).recordFeedback},
-	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtrenominate(?:\s.*)?$`), run: (*Bot).renominateAll},
-	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtfix(yes|no)(?:\s+(.*))?$`), run: (*Bot).answerNameFix},
-	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtfix(?:\s.*)?$`), run: (*Bot).proposeNameFixes},
-	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtsame(yes|no)(?:\s+(.*))?$`), run: (*Bot).answerSameCheck},
-	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtsame(?:\s.*)?$`), run: (*Bot).proposeSameCheck},
-	{pattern: regexp.MustCompile(`(?is)^(!{1,2})gtwho(?:\s+(.*))?$`), run: (*Bot).searchWho},
-	{pattern: regexp.MustCompile(`(?is)^(!{1,2})gtawards(?:\s+(.*))?$`), run: (*Bot).awardShow},
-	{pattern: regexp.MustCompile(`(?is)^!{1,2}gt(?:\s+(.*))?$`), run: (*Bot).nominateAll},
+	{pattern: regexp.MustCompile(`(?i)^!{1,2}gthelp\s*$`), run: plainRoute((*Bot).help)},
+	{pattern: regexp.MustCompile(`(?i)^!{1,2}gtstatus\s*$`), checkAwards: true, run: plainRoute((*Bot).status)},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtlist(?:\s+(.*))?$`), checkAwards: true, run: plainRoute((*Bot).list)},
+	{pattern: regexp.MustCompile(`(?is)^!gtshame(?:\s+(.*))?$`), run: plainRoute((*Bot).shameOver)},
+	{pattern: regexp.MustCompile(`(?is)^!gt(feedback|suggest)(?:\s+(.*))?$`), run: plainRoute((*Bot).recordFeedback)},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtrenominate(?:\s.*)?$`), run: plainRoute((*Bot).renominateAll)},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtfix(yes|no)(?:\s+(.*))?$`), run: plainRoute((*Bot).answerNameFix)},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtfix(?:\s.*)?$`), run: plainRoute((*Bot).proposeNameFixes)},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtsame(yes|no)(?:\s+(.*))?$`), run: plainRoute((*Bot).answerSameCheck)},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtsame(?:\s.*)?$`), run: plainRoute((*Bot).proposeSameCheck)},
+	{pattern: regexp.MustCompile(`(?is)^(!{1,2})gtwho(?:\s+(.*))?$`), run: plainRoute((*Bot).searchWho)},
+	{pattern: regexp.MustCompile(`(?is)^(!{1,2})gtawards(?:\s+(.*))?$`), run: plainRoute((*Bot).awardShow)},
+	{pattern: regexp.MustCompile(`(?is)^!{1,2}gt(?:\s+(.*))?$`), run: plainRoute((*Bot).nominateAll)},
 	{pattern: regexp.MustCompile(`(?is)^(!{1,2})(?:yes|y|no|n|clear|c)(?:$|[\s!.,;:\-\x{2014}\x{2013}].*)$`), run: (*Bot).vote},
-	{pattern: regexp.MustCompile(`(?is)^(!{1,2})(0|1|2)(?:\s|$)`), run: (*Bot).faceOffVote},
+	{pattern: regexp.MustCompile(`(?is)^(!{1,2})(0|1|2)(?:\s|$)`), run: plainRoute((*Bot).faceOffVote)},
 	{pattern: regexp.MustCompile(`(?is)^!final(?:\s+(.*))?$`), run: (*Bot).final},
 }
 
-func (b *Bot) Handle(ctx context.Context, msg Message) error {
+func (b *Bot) Handle(ctx context.Context, msg Message) ([]ParseNotice, error) {
 	now := b.config.Now()
 	if err := b.FinalizeDue(ctx, now); err != nil {
-		return err
+		return nil, err
 	}
 	if err := b.ExpireNameFixes(ctx, now); err != nil {
-		return err
+		return nil, err
 	}
 	if err := b.ExpireSameChecks(ctx, now); err != nil {
-		return err
+		return nil, err
 	}
 	if err := b.NominateLikedWhoSearches(ctx, now); err != nil {
-		return err
+		return nil, err
 	}
 	from, ok := b.member(msg.Sender)
 	text := strings.TrimSpace(msg.Text)
 	if !ok || text == "" {
-		return nil
+		return nil, nil
 	}
 	for _, r := range routes {
 		if match := r.pattern.FindStringSubmatch(text); match != nil {
 			if r.checkAwards {
 				if err := b.advanceDueFaceOffsFor(ctx, msg, now); err != nil {
-					return fmt.Errorf("handle message %s: %w", msg.ID, err)
+					return nil, fmt.Errorf("handle message %s: %w", msg.ID, err)
 				}
 			}
-			if err := r.run(b, ctx, from, msg, match); err != nil {
-				return fmt.Errorf("handle message %s: %w", msg.ID, err)
+			notices, err := r.run(b, ctx, from, msg, match)
+			if err != nil {
+				return notices, fmt.Errorf("handle message %s: %w", msg.ID, err)
 			}
-			return nil
+			return notices, nil
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 func (b *Bot) FinalizeDue(ctx context.Context, now time.Time) error {

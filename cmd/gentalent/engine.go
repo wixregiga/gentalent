@@ -381,13 +381,43 @@ func (e *engine) applyInbox(ctx context.Context) (int, error) {
 }
 
 func (e *engine) apply(ctx context.Context, incoming mdomain.Incoming) error {
-	if err := e.bot.Handle(ctx, chatMessage(incoming)); err != nil {
+	notices, err := e.bot.Handle(ctx, chatMessage(incoming))
+	e.logParseNotices(ctx, notices)
+	if err != nil {
 		return err
 	}
 	if err := e.relay(ctx); err != nil {
 		return err
 	}
 	return e.inbox.Handled(ctx, incoming.ID)
+}
+
+func (e *engine) logParseNotices(ctx context.Context, notices []chat.ParseNotice) {
+	for _, notice := range notices {
+		switch notice.Kind {
+		case chat.ParseNoticeStoppedBeforeNumber:
+			e.log.WarnContext(ctx, "vote number list stopped before another number",
+				logging.KeySignal, notice.Kind,
+				logging.KeyCommand, notice.Command,
+				logging.KeyMessageID, notice.MessageID,
+				logging.KeyNumbers, notice.Numbers,
+				logging.KeyDelimiter, notice.Delimiter)
+		case chat.ParseNoticeMultiNumberRefused:
+			e.log.WarnContext(ctx, "multi-number command refused on secondary number",
+				logging.KeySignal, notice.Kind,
+				logging.KeyCommand, notice.Command,
+				logging.KeyMessageID, notice.MessageID,
+				logging.KeyNumbers, notice.Numbers,
+				logging.KeyRefusedNumber, notice.RefusedNumber,
+				logging.KeyRule, notice.Rule)
+		case chat.ParseNoticeMultiNumberParsed:
+			e.log.InfoContext(ctx, "space-delimited number list parsed",
+				logging.KeySignal, notice.Kind,
+				logging.KeyCommand, notice.Command,
+				logging.KeyMessageID, notice.MessageID,
+				logging.KeyNumbers, notice.Numbers)
+		}
+	}
 }
 
 func chatMessage(incoming mdomain.Incoming) chat.Message {

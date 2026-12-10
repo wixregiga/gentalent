@@ -129,10 +129,10 @@ func TestSameCommandAIModeParsingAndLifecycle(t *testing.T) {
 		c.SingleBangVotes = true
 	})
 	h.send(alex, "!gt Ada Lovelace. Mathematician")
-	if err := h.bot.Handle(context.Background(), chat.Message{ID: "msg-vote-n", Sender: string(blair.ID), Text: "!N", SentAt: h.now}); err != nil {
+	if _, err := h.bot.Handle(context.Background(), chat.Message{ID: "msg-vote-n", Sender: string(blair.ID), Text: "!N", SentAt: h.now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.bot.Handle(context.Background(), chat.Message{ID: "msg-vote-c", Sender: string(casey.ID), Text: "!N", SentAt: h.now}); err != nil {
+	if _, err := h.bot.Handle(context.Background(), chat.Message{ID: "msg-vote-c", Sender: string(casey.ID), Text: "!N", SentAt: h.now}); err != nil {
 		t.Fatal(err)
 	}
 	h.send(alex, "!final 1")

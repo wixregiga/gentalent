@@ -120,7 +120,7 @@ func TestTheExampleConfigLoadsAndRefusesItsPlaceholders(t *testing.T) {
 	}
 	if !cfg.SingleBangAI || !cfg.SingleBangVotes || len(cfg.LikeEmojis) != 2 || len(cfg.DislikeEmojis) != 4 ||
 		cfg.SamePersonMode != "ai" || cfg.SamePersonAgreementPercent != 100 || cfg.SamePersonHours != 24 ||
-		cfg.WhoNominateDelaySeconds != 30 || cfg.WhoNominateHours != 24 {
+		cfg.WhoNominateDelaySeconds != 5 || cfg.WhoNominateHours != 24 {
 		t.Fatalf("unexpected new feature defaults in example config: %+v", cfg)
 	}
 }

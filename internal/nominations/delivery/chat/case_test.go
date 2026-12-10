@@ -75,13 +75,13 @@ func TestAwardShowMakeCaseFlowSendsAckThenTextThenTwoPortraits(t *testing.T) {
 	ctx := context.Background()
 	bot, ports, now := caseChatBot(t, true, true)
 
-	if err := bot.Handle(ctx, chat.Message{ID: "m-start", Sender: string(alex.ID), Text: "!gtawards month 2026-11", SentAt: *now}); err != nil {
+	if _, err := bot.Handle(ctx, chat.Message{ID: "m-start", Sender: string(alex.ID), Text: "!gtawards month 2026-11", SentAt: *now}); err != nil {
 		t.Fatalf("start show: %v", err)
 	}
 	ports.outbox = nil
 
 	*now = now.Add(time.Minute)
-	if err := bot.Handle(ctx, chat.Message{ID: "m-case", Sender: string(blair.ID), Text: "!gtawards case", SentAt: *now}); err != nil {
+	if _, err := bot.Handle(ctx, chat.Message{ID: "m-case", Sender: string(blair.ID), Text: "!gtawards case", SentAt: *now}); err != nil {
 		t.Fatalf("request case: %v", err)
 	}
 	if len(ports.outbox) != 1 || !strings.Contains(ports.outbox[0].Text, "Making the case for #1") {
@@ -97,7 +97,7 @@ func TestAwardShowMakeCaseFlowSendsAckThenTextThenTwoPortraits(t *testing.T) {
 		t.Fatalf("unexpected claimed job: %+v", jobs[0])
 	}
 
-	if err := bot.Handle(ctx, chat.Message{ID: "m-dup", Sender: string(casey.ID), Text: "!gtawards case", SentAt: now.Add(time.Second)}); err != nil {
+	if _, err := bot.Handle(ctx, chat.Message{ID: "m-dup", Sender: string(casey.ID), Text: "!gtawards case", SentAt: now.Add(time.Second)}); err != nil {
 		t.Fatalf("duplicate while creating: %v", err)
 	}
 	if len(ports.outbox) != 1 || !strings.Contains(ports.outbox[0].Text, "Already making the case") {
@@ -135,19 +135,19 @@ func TestAwardShowMakeCaseRespectsSingleBangAIAndAllowsRetryAfterFailure(t *test
 	ctx := context.Background()
 	bot, ports, now := caseChatBot(t, false, true)
 
-	if err := bot.Handle(ctx, chat.Message{ID: "m-start", Sender: string(alex.ID), Text: "!gtawards month 2026-11", SentAt: *now}); err != nil {
+	if _, err := bot.Handle(ctx, chat.Message{ID: "m-start", Sender: string(alex.ID), Text: "!gtawards month 2026-11", SentAt: *now}); err != nil {
 		t.Fatalf("start show: %v", err)
 	}
 	ports.outbox = nil
 
-	if err := bot.Handle(ctx, chat.Message{ID: "m-single", Sender: string(blair.ID), Text: "!gtawards case", SentAt: now.Add(time.Minute)}); err != nil {
+	if _, err := bot.Handle(ctx, chat.Message{ID: "m-single", Sender: string(blair.ID), Text: "!gtawards case", SentAt: now.Add(time.Minute)}); err != nil {
 		t.Fatalf("single bang when SingleBangAI=false: %v", err)
 	}
 	if len(ports.outbox) != 0 || len(ports.cases) != 0 {
 		t.Fatalf("expected single-bang case ignored when SingleBangAI=false, got outbox=%+v cases=%+v", ports.outbox, ports.cases)
 	}
 
-	if err := bot.Handle(ctx, chat.Message{ID: "m-double", Sender: string(blair.ID), Text: "!!gtawards case", SentAt: now.Add(2 * time.Minute)}); err != nil {
+	if _, err := bot.Handle(ctx, chat.Message{ID: "m-double", Sender: string(blair.ID), Text: "!!gtawards case", SentAt: now.Add(2 * time.Minute)}); err != nil {
 		t.Fatalf("double bang case: %v", err)
 	}
 	jobs, err := bot.ClaimCases(ctx)
@@ -164,7 +164,7 @@ func TestAwardShowMakeCaseRespectsSingleBangAIAndAllowsRetryAfterFailure(t *test
 	}
 	ports.outbox = nil
 
-	if err := bot.Handle(ctx, chat.Message{ID: "m-retry", Sender: string(casey.ID), Text: "!!gtawards case", SentAt: now.Add(3 * time.Minute)}); err != nil {
+	if _, err := bot.Handle(ctx, chat.Message{ID: "m-retry", Sender: string(casey.ID), Text: "!!gtawards case", SentAt: now.Add(3 * time.Minute)}); err != nil {
 		t.Fatalf("retry after failure: %v", err)
 	}
 	if len(ports.cases) != 2 || len(ports.outbox) != 1 || !strings.Contains(ports.outbox[0].Text, "Making the case") {

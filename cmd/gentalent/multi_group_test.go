@@ -573,7 +573,7 @@ func TestMultiGroupCLICommands(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := alphaDB.bot.Handle(t.Context(), chat.Message{ID: "fb-1", Sender: alexID, Text: "!gtfeedback nice bot", SentAt: time.Now()}); err != nil {
+	if _, err := alphaDB.bot.Handle(t.Context(), chat.Message{ID: "fb-1", Sender: alexID, Text: "!gtfeedback nice bot", SentAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	if err := alphaDB.close(); err != nil {
@@ -589,7 +589,7 @@ func TestMultiGroupCLICommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := betaDB.bot.Handle(t.Context(), chat.Message{ID: "nom-b-1", Sender: blairID, Text: "!!gt Grace Hopper. Compiler", SentAt: time.Now()}); err != nil {
+	if _, err := betaDB.bot.Handle(t.Context(), chat.Message{ID: "nom-b-1", Sender: blairID, Text: "!!gt Grace Hopper. Compiler", SentAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := betaDB.bot.ClaimPhotoSearches(t.Context()); err != nil {

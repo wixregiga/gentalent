@@ -30,6 +30,7 @@ type harness struct {
 	now     time.Time
 	sent    int
 	relayed int
+	notices []chat.ParseNotice
 }
 
 func newHarness(t *testing.T, settings domain.Settings, change ...func(*chat.Config)) *harness {
@@ -63,9 +64,11 @@ func (h *harness) handle(msg chat.Message) []port.Reply {
 	if msg.SentAt.IsZero() {
 		msg.SentAt = h.now
 	}
-	if err := h.bot.Handle(context.Background(), msg); err != nil {
+	notices, err := h.bot.Handle(context.Background(), msg)
+	if err != nil {
 		h.t.Fatalf("Handle %q: %v", msg.Text, err)
 	}
+	h.notices = notices
 	return h.fresh()
 }
 

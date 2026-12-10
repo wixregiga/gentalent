@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -27,6 +28,7 @@ import (
 	"gentalent/internal/nominations/infra/files"
 	nsqlite "gentalent/internal/nominations/infra/sqlite"
 	nport "gentalent/internal/nominations/port"
+	"gentalent/internal/shared/logging"
 	"gentalent/internal/shared/sqlitedb"
 )
 
@@ -234,7 +236,7 @@ func TestRelayAfterACrashBetweenStepsSendsEachReplyOnce(t *testing.T) {
 	if err != nil || first == nil {
 		t.Fatalf("inbox: %v %v", first, err)
 	}
-	if err := e.bot.Handle(ctx, chatMessage(*first)); err != nil {
+	if _, err := e.bot.Handle(ctx, chatMessage(*first)); err != nil {
 		t.Fatal(err)
 	}
 	b.cycle()
@@ -247,7 +249,7 @@ func TestRelayAfterACrashBetweenStepsSendsEachReplyOnce(t *testing.T) {
 	if err != nil || second == nil {
 		t.Fatalf("inbox: %v %v", second, err)
 	}
-	if err := e.bot.Handle(ctx, chatMessage(*second)); err != nil {
+	if _, err := e.bot.Handle(ctx, chatMessage(*second)); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.relay(ctx); err != nil {
@@ -263,7 +265,7 @@ func TestRelayAfterACrashBetweenStepsSendsEachReplyOnce(t *testing.T) {
 	if err != nil || third == nil {
 		t.Fatalf("inbox: %v %v", third, err)
 	}
-	if err := e.bot.Handle(ctx, chatMessage(*third)); err != nil {
+	if _, err := e.bot.Handle(ctx, chatMessage(*third)); err != nil {
 		t.Fatal(err)
 	}
 	unrelayed, err := e.bot.Unrelayed(ctx)
@@ -1690,5 +1692,44 @@ func TestEngineDefersAutomaticFaceOffClosureOnTransientReactionFetchError(t *tes
 	verdict := joinedTexts(b.sentSince(beforeOutage))
 	if !strings.Contains(verdict, "Champion: "+secondChoiceName) || !strings.Contains(verdict, "(2–1)") {
 		t.Fatalf("recovered cycle must apply Alex's switched #2 vote and crown %s (2-1), got:\n%s", secondChoiceName, verdict)
+	}
+}
+
+func TestEngineLogsParseNoticesThroughSharedLoggerWithoutPersonalData(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.GroupOpenNominationLimit = 5
+	cfg.MemberOpenNominationLimit = 5
+	cfg.SingleBangVotes = true
+	b := startBot(t, cfg, newFakeChat(cfg.group(), armedAt), newBlockingAgent())
+	var logBuf bytes.Buffer
+	b.engine.log = logging.New(&logBuf, logging.Options{})
+
+	b.chat.say(alexID, "!gt Ada Lovelace. A !gt Grace Hopper. B")
+	b.cycle()
+	b.chat.say(blairID, "!Y 1 2 secret banter phrase")
+	b.cycle()
+	b.chat.say(caseyID, "!Y 1, 2 secret banter phrase")
+	b.cycle()
+	b.chat.say(caseyID, "!Y 1 99 secret banter phrase")
+	b.cycle()
+
+	logged := logBuf.String()
+	for _, want := range []string{
+		"signal=multi_number_parsed",
+		"signal=stopped_before_number",
+		"delimiter=comma",
+		"signal=multi_number_refused",
+		"refused_number=99",
+		"rule=unknown-nomination",
+		"command=vote",
+	} {
+		if !strings.Contains(logged, want) {
+			t.Fatalf("expected %q in structured logs:\n%s", want, logged)
+		}
+	}
+	for _, forbidden := range []string{"secret banter phrase", "Ada Lovelace", "Grace Hopper", "Blair", "Casey"} {
+		if strings.Contains(logged, forbidden) {
+			t.Fatalf("structured logs must not leak %q:\n%s", forbidden, logged)
+		}
 	}
 }

@@ -12,16 +12,16 @@ Replies come from the account paired with Beeper, prefixed `@gentalent-bot says:
 | Command | Effect |
 |---|---|
 | `!gt Name. Pitch` / `!!gt Name. Pitch` | Nominate with three AI-found photos (see Photos below) by default (`single_bang_ai: true`; set `false` so only `!!gt` requests photos). Runs AI at most once per nominee. |
-| `!Y` / `!N` / `!C` (and `!!Y` / `!!N` / `!!C`, or `yes` / `no` / `clear`) | Vote, change your vote, or clear it, until voting locks (single-bang enabled by default via `single_bang_votes: true`). |
+| `!Y` / `!N` / `!C` (and `!!Y` / `!!N` / `!!C`, or `yes` / `no` / `clear`) | Vote, change your vote, or clear it, until voting locks (single-bang enabled by default via `single_bang_votes: true`). Name multiple open nominations with space-delimited numbers and tight-hyphen ranges (e.g. `!Y 28 34-36 39`), or chain commands (`!Y 28 34 !N 39`). Punctuation, newlines, spaced dashes, and non-numeric tokens end the list so trailing banter is ignored. |
 | Like / dislike reactions (`👍` / `❤️`, `👎` / `😢` / `😠` / `😡`) | Configurable via `like_emojis` and `dislike_emojis`, any skin tone. Counts on nominations, pending `!gtfix` proposals, pending vote-mode `!gtsame` proposals, and `!gtwho` answers. Switching changes the vote; removing clears it. Silent unless `announce_reaction_votes` is `true`. |
 | `!gtsame 12 34` / `!gtsame First -> Second` | Check whether two nominees are the same person (`same_person_mode`: `ai` default, `vote`, or `off`). Merging keeps the earlier Person's standing and transfers all spellings as permanent aliases. In `vote` mode, answer with `!gtsameyes` / `!gtsameno` or reactions. |
-| `!final` | Nominator only, once voting locks. Otherwise the result posts after one minute. |
+| `!final` | Nominator only, once voting locks (also accepts space-delimited numbers and ranges like `!final 28 34-36`). Otherwise the result posts after one minute. |
 | `!gthelp` or `!!gthelp` | Rules and commands. Never runs AI. |
 | `!gtstatus` | Current nominee, who voted what, and the record. |
 | `!gtlist` / `!gtlist losers` | Certified winners (default) or denied nominees. |
 | `!gtshame [nominee] [reason]` as a reply | Shame the author of that message, quoting it, with a GIF. One shame given per nominee each. |
 | `!gtshame @Name [nominee] [reason]` | The same, by tag. The nominee defaults to the latest one. |
-| `!gtwho description` / `!!gtwho description` | Ask who someone is (`!gtwho` enabled when `single_bang_ai: true`). AI answers with one public figure, a short blurb and one photo, and says whether they are already in GenTalent. If the searcher likes the text or photo answer and keeps that same like unchanged for `who_nominate_delay_seconds` (default `30`s) within `who_nominate_hours` (default `24`h), the bot automatically nominates them with AI photos. Limited per Member by `who_search_daily_limit`. |
+| `!gtwho description` / `!!gtwho description` | Ask who someone is (`!gtwho` enabled when `single_bang_ai: true`). AI answers with one public figure, a short blurb and one photo, and says whether they are already in GenTalent. If the searcher likes the text or photo answer and keeps that same like unchanged for `who_nominate_delay_seconds` (default `5`s) within `who_nominate_hours` (default `24`h), the bot automatically nominates them with AI photos. Limited per Member by `who_search_daily_limit`. |
 | `!gtawards` / `!gtawards status` | Award show status: the open face-off, its votes and when it closes. `!gtawards champions` lists past Champions. |
 | `!gtawards month [YYYY-MM]` / `!gtawards year [YYYY]` / `!gtawards all` | Start an award show over that period's certified nominees (last month or last year by default). Monthly and yearly shows also start themselves once the period ends (`awards_auto_monthly`, `awards_auto_yearly`). `!gtawards next` opens the next face-off early; `!gtawards cancel` stops the show. |
 | `!1` / `!2` / `!0` (and `!!1` / `!!2` / `!!0`, or `!gtawards clear`) | Vote for face-off contestant #1 or #2, or clear your vote. Choice reactions (`1️⃣` / `2️⃣`, set by `awards_choice_emojis`) on the face-off count the same way. The Champion gets a crowned portrait. |
@@ -116,7 +116,7 @@ lapses), `same_person_mode` (`"ai"`, `"vote"`, or `"off"`; default `"ai"`),
 `single_bang_ai` (true), `single_bang_votes` (true),
 `like_emojis` (`["👍", "❤️"]`), `dislike_emojis` (`["👎", "😢", "😠", "😡"]`),
 `who_search_daily_limit` (5, the who searches each Member may start in any
-24 hours; 0 turns them off), `who_nominate_delay_seconds` (30, dwell time on a like before
+24 hours; 0 turns them off), `who_nominate_delay_seconds` (5, dwell time on a like before
 a who answer is nominated), `who_nominate_hours` (24; 0 turns off like-to-nominate),
 `timezone` (an IANA zone for award periods and schedules; empty uses the machine's zone),
 `awards_auto_monthly` and `awards_auto_yearly` (true), `awards_pacing` (`"random"` spreads

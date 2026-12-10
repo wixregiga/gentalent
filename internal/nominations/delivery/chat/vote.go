@@ -17,14 +17,14 @@ var (
 	voteWords       = map[string]domain.Vote{"yes": domain.Yes, "y": domain.Yes, "no": domain.No, "n": domain.No, "clear": domain.NotVoted, "c": domain.NotVoted}
 )
 
-func (b *Bot) vote(ctx context.Context, from Member, msg Message, match []string) error {
+func (b *Bot) vote(ctx context.Context, from Member, msg Message, match []string) ([]ParseNotice, error) {
 	if !b.config.SingleBangVotes && len(match) > 1 && match[1] == "!" {
-		return nil
+		return nil, nil
 	}
 	text := strings.TrimSpace(msg.Text)
 	known, err := b.names.Handle(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	announced, unknown := msg.replyReference()
 	pattern := voteStartDouble
@@ -32,7 +32,11 @@ func (b *Bot) vote(ctx context.Context, from Member, msg Message, match []string
 		pattern = voteStartSingle
 	}
 	starts := pattern.FindAllStringSubmatchIndex(text, -1)
-	var ballots []domain.Ballot
+	var (
+		ballots      []domain.Ballot
+		notices      []ParseNotice
+		multiClauses [][]domain.NominationNumber
+	)
 	for i, start := range starts {
 		end := len(text)
 		if i+1 < len(starts) {
@@ -42,23 +46,33 @@ func (b *Bot) vote(ctx context.Context, from Member, msg Message, match []string
 		named := names(known).voting(text[start[1]:end])
 		if named.refused == "" && len(named.refs) == 0 && unknown {
 			if refused, err := b.refuseUnnamed(ctx, msg, b.config.votePrefix()+"Y"); refused || err != nil {
-				return err
+				return notices, err
 			}
 		}
 		switch {
 		case named.refused != "":
-			return b.say(ctx, msg, named.refused)
+			return notices, b.say(ctx, msg, named.refused)
 		case len(named.refs) == 0:
 			ballots = append(ballots, domain.Ballot{Nomination: announced, Vote: choice})
+		}
+		stepNotices, multi := clauseNotices("vote", msg.ID, named)
+		notices = append(notices, stepNotices...)
+		if len(multi) >= 2 {
+			multiClauses = append(multiClauses, multi)
 		}
 		for _, ref := range named.refs {
 			ballots = append(ballots, domain.Ballot{Nomination: ref, Vote: choice})
 		}
 	}
 	cmd := command.CastVote{MessageID: msg.ID, By: from.ID, Ballots: ballots, At: b.config.Now()}
-	return b.castVote.Handle(ctx, cmd, present(b, msg.ID, nil, func(w wording, outcomes []domain.VoteOutcome) []port.Reply {
+	err = b.castVote.Handle(ctx, cmd, presentWithRefusal(b, msg.ID, nil, func(refusal domain.Refusal) {
+		if notice, ok := secondaryRefusalNotice("vote", msg.ID, multiClauses, refusal); ok {
+			notices = append(notices, notice)
+		}
+	}, func(w wording, outcomes []domain.VoteOutcome) []port.Reply {
 		return w.voteReplies(outcomes)
 	}))
+	return notices, err
 }
 
 func (w wording) voteReplies(outcomes []domain.VoteOutcome) []port.Reply {

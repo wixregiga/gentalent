@@ -295,7 +295,7 @@ func TestAwardMediaDirIsolatesLiveDryRunAndSharedMediaGroups(t *testing.T) {
 		}
 		defer w.close()
 		send := func(id, sender, text string) {
-			if err := w.bot.Handle(ctx, chat.Message{ID: id, Sender: sender, Text: text, SentAt: clock.Now()}); err != nil {
+			if _, err := w.bot.Handle(ctx, chat.Message{ID: id, Sender: sender, Text: text, SentAt: clock.Now()}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -348,7 +348,7 @@ func TestAwardMediaDirIsolatesLiveDryRunAndSharedMediaGroups(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer w.close()
-		if err := w.bot.Handle(ctx, chat.Message{ID: "photo-1", Sender: alexID, Text: "!!gt Alan Turing. Mathematician", SentAt: clock.Now()}); err != nil {
+		if _, err := w.bot.Handle(ctx, chat.Message{ID: "photo-1", Sender: alexID, Text: "!!gt Alan Turing. Mathematician", SentAt: clock.Now()}); err != nil {
 			t.Fatal(err)
 		}
 		searches, err := w.bot.ClaimPhotoSearches(ctx)

@@ -33,7 +33,7 @@ func TestBusyExitsNonZeroOnlyWhileAPhotoSearchIsStarted(t *testing.T) {
 	}
 	defer databases.close()
 	message := chat.Message{ID: "message-1", Sender: blairID, Text: "!!gt Grace Hopper. Wrote the first compiler", SentAt: time.Now()}
-	if err := databases.bot.Handle(t.Context(), message); err != nil {
+	if _, err := databases.bot.Handle(t.Context(), message); err != nil {
 		t.Fatal(err)
 	}
 	if code, _, _ := gentalent(t, "--config", config, "busy", "--live"); code != 0 {
@@ -50,7 +50,7 @@ func TestBusyExitsNonZeroOnlyWhileAPhotoSearchIsStarted(t *testing.T) {
 		t.Fatal("B188 without --live busy reads the dry-run database")
 	}
 	who := chat.Message{ID: "message-2", Sender: caseyID, Text: "!!gtwho the woman who wrote the first computer program", SentAt: time.Now()}
-	if err := databases.bot.Handle(t.Context(), who); err != nil {
+	if _, err := databases.bot.Handle(t.Context(), who); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := databases.bot.ClaimWhoSearches(t.Context()); err != nil {

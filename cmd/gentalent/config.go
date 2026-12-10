@@ -203,7 +203,7 @@ func loadConfig(path string) (config, error) {
 		SamePersonMode:               string(domain.SameModeAI),
 		SamePersonAgreementPercent:   100,
 		SamePersonHours:              24,
-		WhoNominateDelaySeconds:      30,
+		WhoNominateDelaySeconds:      5,
 		WhoNominateHours:             24,
 		AwardsAutoMonthly:            true,
 		AwardsAutoYearly:             true,
