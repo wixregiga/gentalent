@@ -151,3 +151,12 @@ func TestShamesWithSeveralOpenNameTheirNomination(t *testing.T) {
 		t.Fatalf("Q15 the named Nomination, got %+v", h.ports.shames)
 	}
 }
+
+func TestShameRefusesARangeInsteadOfTruncating(t *testing.T) {
+	h := newHarness(t, severalOpen(3, 3))
+	h.send(alex, "!gt Juno Vale. Pitch !gt Remy Quill. Pitch")
+	contains(t, shameReplies(h, blair, "!gtshame @Casey 1-2 bad take", nil), "Name one Nomination for !gtshame")
+	if len(h.ports.shames) != 0 {
+		t.Fatalf("a range in !gtshame must record nothing, got %+v", h.ports.shames)
+	}
+}

@@ -50,7 +50,10 @@ func (b *Bot) shameOver(ctx context.Context, from Member, msg Message, match []s
 	if about.refused != "" {
 		return b.say(ctx, msg, about.refused)
 	}
-	if len(about.refs) > 0 {
+	if len(about.refs) > 1 {
+		return b.say(ctx, msg, "Name one Nomination for !gtshame, e.g. !gtshame @Name 12 reason.")
+	}
+	if len(about.refs) == 1 {
 		shame.About = about.refs[0]
 	}
 	shame.Reason = inline(about.rest, reasonLimit)

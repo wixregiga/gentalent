@@ -1,0 +1,10 @@
+rule: logging/no-stdlib-log-in-hexagons
+files:
+  go.mod: "module gentalent\n\ngo 1.27\n"
+  internal/nominations/delivery/chat/vote.go: "package chat\n\nimport \"log/slog\"\n\nfunc logIt(l *slog.Logger) { l.Info(\"hi\") }\n"
+  internal/shared/logging/logger.go: "package logging\n\nimport \"log/slog\"\n\nfunc Discard() *slog.Logger { return slog.New(slog.DiscardHandler) }\n"
+expect:
+- kind: violation
+  path: internal/nominations/delivery/chat/vote.go
+  line: 3
+  message: "log/slog is a forbidden module (log); declare what the code needs as a port and do the work in an outbound adapter"

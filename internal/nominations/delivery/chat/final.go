@@ -11,13 +11,17 @@ import (
 	"gentalent/internal/nominations/port"
 )
 
-func (b *Bot) final(ctx context.Context, from Member, msg Message, match []string) error {
-	var named []domain.Ref
+func (b *Bot) final(ctx context.Context, from Member, msg Message, match []string) ([]ParseNotice, error) {
+	var (
+		named        []domain.Ref
+		notices      []ParseNotice
+		multiClauses [][]domain.NominationNumber
+	)
 	if body := strings.TrimSpace(match[1]); body == "" {
 		replied, unknown := msg.replyReference()
 		if unknown {
 			if refused, err := b.refuseUnnamed(ctx, msg, "!final"); refused || err != nil {
-				return err
+				return nil, err
 			}
 		}
 		if !replied.Unnamed() {
@@ -26,19 +30,29 @@ func (b *Bot) final(ctx context.Context, from Member, msg Message, match []strin
 	} else {
 		known, err := b.names.Handle(ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		reference := names(known).leading(body)
+		reference := names(known).finalizing(body)
 		switch {
 		case reference.refused != "":
-			return b.say(ctx, msg, reference.refused)
+			return nil, b.say(ctx, msg, reference.refused)
 		case len(reference.refs) == 0:
-			return nil
+			return nil, nil
+		}
+		stepNotices, multi := clauseNotices("final", msg.ID, reference)
+		notices = append(notices, stepNotices...)
+		if len(multi) >= 2 {
+			multiClauses = append(multiClauses, multi)
 		}
 		named = reference.refs
 	}
 	cmd := command.Finalize{MessageID: msg.ID, By: from.ID, Named: named, At: b.config.Now()}
-	return b.finalize.Handle(ctx, cmd, present(b, msg.ID, nil, wording.verdicts))
+	err := b.finalize.Handle(ctx, cmd, presentWithRefusal(b, msg.ID, nil, func(refusal domain.Refusal) {
+		if notice, ok := secondaryRefusalNotice("final", msg.ID, multiClauses, refusal); ok {
+			notices = append(notices, notice)
+		}
+	}, wording.verdicts))
+	return notices, err
 }
 
 func (w wording) verdicts(finalized []domain.Nomination) []port.Reply {

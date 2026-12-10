@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/signal"
 	"sync"
@@ -21,6 +20,7 @@ import (
 	"gentalent/internal/messaging/infra/preview"
 	"gentalent/internal/messaging/infra/worker"
 	"gentalent/internal/messaging/port"
+	"gentalent/internal/shared/logging"
 )
 
 type lockedWriter struct {
@@ -129,7 +129,7 @@ func runBot(ctx context.Context, call invocation, args []string) error {
 	if !*live && multi {
 		previewOut = &lockedWriter{w: call.out}
 	}
-	baseLog := slog.New(slog.NewTextHandler(call.errs, nil))
+	baseLog := logging.New(call.errs, logging.Options{})
 	monitorClient, err := beeperClient(cfg, mdomain.Group{})
 	if err != nil {
 		return err
@@ -154,7 +154,7 @@ func runBot(ctx context.Context, call invocation, args []string) error {
 		}
 		groupLog := baseLog
 		if multi {
-			groupLog = baseLog.With("group", g.Name)
+			groupLog = logging.ForGroup(baseLog, g.Name)
 		}
 		engines = append(engines, newEngineWithWorkerSlots(g, databases, on, ai, photoSlots, whoSlots, sameSlots, championSlots, caseSlots, groupLog))
 		names = append(names, g.Name)

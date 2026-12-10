@@ -1,10 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
-	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -27,6 +26,7 @@ import (
 	"gentalent/internal/nominations/infra/files"
 	nsqlite "gentalent/internal/nominations/infra/sqlite"
 	nport "gentalent/internal/nominations/port"
+	"gentalent/internal/shared/logging"
 	"gentalent/internal/shared/sqlitedb"
 )
 
@@ -133,7 +133,7 @@ func startBotWithOptions(t *testing.T, cfg groupConfig, chat *fakeChat, agent *b
 		ai.championPortrait = portrait
 	}
 	on := platform{reader: opts.reader, sender: chat, delivery: chat}
-	e := newEngineWithWorkerSlots(cfg, databases, on, ai, nil, nil, nil, opts.championSlots, opts.caseSlots, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := newEngineWithWorkerSlots(cfg, databases, on, ai, nil, nil, nil, opts.championSlots, opts.caseSlots, logging.Discard())
 	e.pollEvery = 10 * time.Millisecond
 	return &testBot{t: t, cfg: cfg, chat: chat, agent: agent, databases: databases, engine: e}
 }
@@ -234,7 +234,7 @@ func TestRelayAfterACrashBetweenStepsSendsEachReplyOnce(t *testing.T) {
 	if err != nil || first == nil {
 		t.Fatalf("inbox: %v %v", first, err)
 	}
-	if err := e.bot.Handle(ctx, chatMessage(*first)); err != nil {
+	if _, err := e.bot.Handle(ctx, chatMessage(*first)); err != nil {
 		t.Fatal(err)
 	}
 	b.cycle()
@@ -247,7 +247,7 @@ func TestRelayAfterACrashBetweenStepsSendsEachReplyOnce(t *testing.T) {
 	if err != nil || second == nil {
 		t.Fatalf("inbox: %v %v", second, err)
 	}
-	if err := e.bot.Handle(ctx, chatMessage(*second)); err != nil {
+	if _, err := e.bot.Handle(ctx, chatMessage(*second)); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.relay(ctx); err != nil {
@@ -263,7 +263,7 @@ func TestRelayAfterACrashBetweenStepsSendsEachReplyOnce(t *testing.T) {
 	if err != nil || third == nil {
 		t.Fatalf("inbox: %v %v", third, err)
 	}
-	if err := e.bot.Handle(ctx, chatMessage(*third)); err != nil {
+	if _, err := e.bot.Handle(ctx, chatMessage(*third)); err != nil {
 		t.Fatal(err)
 	}
 	unrelayed, err := e.bot.Unrelayed(ctx)
@@ -917,7 +917,7 @@ func TestEngineSplitFaceOffReactionOutagePreservesPriorVotesAndHandlesDeletedCar
 
 	b.chat.unreadable(cardID)
 	b.chat.react(textID, alexID, "2️⃣")
-	conflictEngine := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: b.chat, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	conflictEngine := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: b.chat, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 	if err := conflictEngine.cycle(t.Context()); err != nil {
 		t.Fatalf("conflict cycle during card outage: %v", err)
 	}
@@ -931,7 +931,7 @@ func TestEngineSplitFaceOffReactionOutagePreservesPriorVotesAndHandlesDeletedCar
 
 	b.chat.setReactions(textID, alexID)
 	b.chat.setReactions(textID, blairID, "2️⃣")
-	recovered := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: missingMessageReader{PollReader: b.chat, missing: ""}, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	recovered := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: missingMessageReader{PollReader: b.chat, missing: ""}, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 	fake.mu.Lock()
 	delete(fake.unread, cardID)
 	fake.mu.Unlock()
@@ -947,7 +947,7 @@ func TestEngineSplitFaceOffReactionOutagePreservesPriorVotesAndHandlesDeletedCar
 	}
 
 	b.chat.unreadable(textID)
-	deletedCardWhileTextTimeout := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: missingMessageReader{PollReader: b.chat, missing: cardID}, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	deletedCardWhileTextTimeout := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: missingMessageReader{PollReader: b.chat, missing: cardID}, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 	if err := deletedCardWhileTextTimeout.cycle(t.Context()); err != nil {
 		t.Fatalf("cycle when card is confirmed deleted and text times out: %v", err)
 	}
@@ -1032,7 +1032,7 @@ func TestEnginePreservesSameMessageConflictsAcrossSourcesAndCountsSwitchOnClosin
 	}
 
 	b.chat.unreadable(textID)
-	restarted := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: b.chat, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	restarted := newEngineWithWorkerSlots(b.cfg, b.databases, platform{reader: b.chat, sender: b.chat, delivery: b.chat}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 	if err := restarted.cycle(t.Context()); err != nil {
 		t.Fatalf("restarted cycle during text outage: %v", err)
 	}
@@ -1176,7 +1176,7 @@ func TestEngineSkipsNoOpClaimChampionMediaOnOrdinaryChatAndClaimsAtomicallyOnCom
 		t.Fatal(err)
 	}
 	on := platform{reader: fake, sender: fake, delivery: fake}
-	e := newEngineWithWorkerSlots(cfg, w, on, aiAgents{championPortrait: portraitCreator}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := newEngineWithWorkerSlots(cfg, w, on, aiAgents{championPortrait: portraitCreator}, nil, nil, nil, nil, nil, logging.Discard())
 	e.pollEvery = 10 * time.Millisecond
 
 	for _, person := range []string{"Ada Lovelace", "Grace Hopper"} {
@@ -1337,7 +1337,7 @@ func TestEngineDefersFaceOffClosureWhenPersistingObservedReactionFails(t *testin
 		ReadPorts: readPorts(nsqlite.NewReader(readDB)),
 	})
 	w := &workerDatabases{bot: bot, inbox: inbox, now: clock.Now}
-	e := newEngineWithWorkerSlots(cfg, w, platform{reader: fake, sender: fake, delivery: fake}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := newEngineWithWorkerSlots(cfg, w, platform{reader: fake, sender: fake, delivery: fake}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 
 	for _, person := range []string{"Ada Lovelace", "Grace Hopper"} {
 		for _, line := range []struct {
@@ -1492,7 +1492,7 @@ func TestEngineFlushesPendingReactionBeforeNewerTextClear(t *testing.T) {
 		ReadPorts: readPorts(nsqlite.NewReader(readDB)),
 	})
 	w := &workerDatabases{bot: bot, inbox: inbox, now: clock.Now}
-	e := newEngineWithWorkerSlots(cfg, w, platform{reader: fake, sender: fake, delivery: fake}, aiAgents{}, nil, nil, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	e := newEngineWithWorkerSlots(cfg, w, platform{reader: fake, sender: fake, delivery: fake}, aiAgents{}, nil, nil, nil, nil, nil, logging.Discard())
 
 	for _, person := range []string{"Ada Lovelace", "Grace Hopper"} {
 		for _, line := range []struct {
@@ -1690,5 +1690,44 @@ func TestEngineDefersAutomaticFaceOffClosureOnTransientReactionFetchError(t *tes
 	verdict := joinedTexts(b.sentSince(beforeOutage))
 	if !strings.Contains(verdict, "Champion: "+secondChoiceName) || !strings.Contains(verdict, "(2–1)") {
 		t.Fatalf("recovered cycle must apply Alex's switched #2 vote and crown %s (2-1), got:\n%s", secondChoiceName, verdict)
+	}
+}
+
+func TestEngineLogsParseNoticesThroughSharedLoggerWithoutPersonalData(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.GroupOpenNominationLimit = 5
+	cfg.MemberOpenNominationLimit = 5
+	cfg.SingleBangVotes = true
+	b := startBot(t, cfg, newFakeChat(cfg.group(), armedAt), newBlockingAgent())
+	var logBuf bytes.Buffer
+	b.engine.log = logging.New(&logBuf, logging.Options{})
+
+	b.chat.say(alexID, "!gt Ada Lovelace. A !gt Grace Hopper. B")
+	b.cycle()
+	b.chat.say(blairID, "!Y 1 2 secret banter phrase")
+	b.cycle()
+	b.chat.say(caseyID, "!Y 1, 2 secret banter phrase")
+	b.cycle()
+	b.chat.say(caseyID, "!Y 1 99 secret banter phrase")
+	b.cycle()
+
+	logged := logBuf.String()
+	for _, want := range []string{
+		"signal=multi_number_parsed",
+		"signal=stopped_before_number",
+		"delimiter=comma",
+		"signal=multi_number_refused",
+		"refused_number=99",
+		"rule=unknown-nomination",
+		"command=vote",
+	} {
+		if !strings.Contains(logged, want) {
+			t.Fatalf("expected %q in structured logs:\n%s", want, logged)
+		}
+	}
+	for _, forbidden := range []string{"secret banter phrase", "Ada Lovelace", "Grace Hopper", "Blair", "Casey"} {
+		if strings.Contains(logged, forbidden) {
+			t.Fatalf("structured logs must not leak %q:\n%s", forbidden, logged)
+		}
 	}
 }

@@ -74,18 +74,22 @@ func TestFlushStopsAtAnAmbiguousWriteAndNeverRetriesIt(t *testing.T) {
 	platform := &flushPlatform{store: store, sendError: errors.New("timeout after POST")}
 	flush := Flusher{Store: store, Sender: platform, Reader: platform}
 	ctx := t.Context()
-	if err := flush.Flush(ctx); err == nil || store.rows[0].State != domain.Uncertain || store.rows[1].State != domain.Queued ||
-		!slices.Equal(platform.posts, []string{"a"}) {
-		t.Fatalf("ambiguous flush = %v, %v, %v", store.rows, platform.posts, err)
+	notices, err := flush.Flush(ctx)
+	if err == nil || store.rows[0].State != domain.Uncertain || store.rows[1].State != domain.Queued ||
+		!slices.Equal(platform.posts, []string{"a"}) || len(notices) != 1 || notices[0].Kind != DeliveryRecorded || notices[0].Status != domain.Uncertain {
+		t.Fatalf("ambiguous flush = %v, %v, notices=%+v, %v", store.rows, platform.posts, notices, err)
 	}
 	platform.sendError = nil
-	if err := flush.Flush(ctx); err != nil || store.rows[1].State != domain.Pending || len(platform.lookups) != 0 ||
-		!slices.Equal(platform.posts, []string{"a", "b"}) {
-		t.Fatalf("following flush = %v, sends %v, reads %v, %v", store.rows, platform.posts, platform.lookups, err)
+	notices, err = flush.Flush(ctx)
+	if err != nil || store.rows[1].State != domain.Pending || len(platform.lookups) != 0 ||
+		!slices.Equal(platform.posts, []string{"a", "b"}) || len(notices) != 1 || notices[0].Kind != DeliveryRecorded || notices[0].Status != domain.Pending {
+		t.Fatalf("following flush = %v, sends %v, reads %v, notices=%+v, %v", store.rows, platform.posts, platform.lookups, notices, err)
 	}
 	platform.retrieval = map[string]domain.Message{"pending-b": {ID: "final-b", Status: domain.AwaitingConfirmation}}
-	if err := flush.Flush(ctx); err != nil || store.rows[1].State != domain.Sent || store.rows[1].FinalID != "final-b" || len(platform.posts) != 2 {
-		t.Fatalf("resolved flush = %v, %v, %v", store.rows, platform.posts, err)
+	notices, err = flush.Flush(ctx)
+	if err != nil || store.rows[1].State != domain.Sent || store.rows[1].FinalID != "final-b" || len(platform.posts) != 2 ||
+		len(notices) != 1 || notices[0].Kind != DeliveryRecorded || notices[0].Status != domain.Sent || notices[0].MessageID != "final-b" {
+		t.Fatalf("resolved flush = %v, notices=%+v, %v", store.rows, notices, err)
 	}
 }
 
@@ -97,14 +101,15 @@ func TestExpiredPendingIDDoesNotBlockAnotherReply(t *testing.T) {
 	platform := &flushPlatform{store: store, readError: errors.New("temporary failure")}
 	flush := Flusher{Store: store, Sender: platform, Reader: platform}
 	ctx := t.Context()
-	if err := flush.Flush(ctx); err == nil || store.rows[0].State != domain.Pending || len(platform.posts) != 0 {
-		t.Fatalf("temporary lookup error = %v, %v, %v", store.rows, platform.posts, err)
+	if notices, err := flush.Flush(ctx); err == nil || store.rows[0].State != domain.Pending || len(platform.posts) != 0 || len(notices) != 0 {
+		t.Fatalf("temporary lookup error = %v, %v, notices=%+v, %v", store.rows, platform.posts, notices, err)
 	}
 	platform.readError = nil
 	platform.missing = map[string]bool{"pending-a": true}
-	if err := flush.Flush(ctx); err != nil || store.rows[0].State != domain.Uncertain || store.rows[1].State != domain.Pending ||
-		!slices.Equal(platform.posts, []string{"b"}) {
-		t.Fatalf("expired pending lookup = %v, %v, %v", store.rows, platform.posts, err)
+	notices, err := flush.Flush(ctx)
+	if err != nil || store.rows[0].State != domain.Uncertain || store.rows[1].State != domain.Pending ||
+		!slices.Equal(platform.posts, []string{"b"}) || len(notices) != 3 || notices[0].Kind != DeliveryMissingPending || notices[1].Status != domain.Uncertain || notices[2].Status != domain.Pending {
+		t.Fatalf("expired pending lookup = %v, %v, notices=%+v, %v", store.rows, platform.posts, notices, err)
 	}
 }
 

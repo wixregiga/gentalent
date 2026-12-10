@@ -257,14 +257,124 @@ rules:
     on: [domain, application, inbound, outbound, shared, composition]
     naming: snake_case
 
+  logging/no-stdlib-log-in-hexagons:
+    rationale: "Hexagons stay free of logging libraries; return typed notices or outcomes so composition logs them uniformly through internal/shared/logging."
+    on: [domain, application, inbound, outbound]
+    exclude:
+      paths: ["**/*_test.go"]
+      reason: "Tests may inspect or stub log output."
+    uses: hexagonal/forbidden-modules
+    with:
+      go: ["log", "log/slog"]
+      typescript: []
+      python: []
+
+  logging/no-global-logger:
+    rationale: "All operational logging flows through an explicit shared logger, never process-global slog/log defaults or builtin print."
+    files: ["internal/**/*.go", "cmd/**/*.go"]
+    exclude:
+      paths: ["**/*_test.go"]
+      reason: "Tests may construct local fixtures."
+    uses: calls/forbidden-targets
+    with:
+      forbid:
+        - package: "log/slog"
+          names: ["Default", "SetDefault", "Debug", "DebugContext", "Info", "InfoContext", "Warn", "WarnContext", "Error", "ErrorContext", "Log", "LogAttrs"]
+          reason: "use an injected logger constructed via internal/shared/logging instead of the global default logger"
+        - package: "log"
+          names: ["Default", "Print", "Printf", "Println", "SetOutput", "SetFlags", "SetPrefix"]
+          reason: "use an injected logger constructed via internal/shared/logging instead of the global stdlib log package"
+        - package: ""
+          names: ["print", "println"]
+          reason: "write to an explicit writer or shared logger, never builtin print/println"
+
+  logging/constructed-in-shared-only:
+    rationale: "Only internal/shared/logging constructs loggers and handlers, so formatting, levels, and future metrics/benchmarking stay uniform in one place."
+    files: ["internal/**/*.go", "cmd/**/*.go"]
+    exclude:
+      paths: ["internal/shared/logging/**", "**/*_test.go"]
+      reason: "internal/shared/logging owns logger construction; tests may build local loggers."
+    uses: calls/forbidden-targets
+    with:
+      forbid:
+        - package: "log/slog"
+          names: ["New", "NewTextHandler", "NewJSONHandler"]
+          reason: "construct loggers through internal/shared/logging instead of calling slog.New directly"
+        - package: "log"
+          names: ["New"]
+          reason: "construct loggers through internal/shared/logging instead of calling log.New directly"
+
+  core/deterministic:
+    rationale: "Domain and application code stay deterministic and testable without ambient clocks or entropy; pass time or seeded randomness explicitly."
+    on: [domain, application]
+    exclude:
+      paths: ["**/*_test.go"]
+      reason: "Tests may supply clocks or fixtures."
+    uses: calls/forbidden-targets
+    with:
+      forbid:
+        - package: "time"
+          names: ["Now", "Since", "Until", "Sleep", "After", "AfterFunc", "Tick", "NewTimer", "NewTicker"]
+          reason: "inject a clock or timestamp instead of reading ambient wall time in core"
+        - package: "crypto/rand"
+          reason: "inject entropy or IDs behind a port instead of calling crypto/rand in core"
+        - package: "math/rand/v2"
+          except: ["New", "NewPCG", "NewChaCha8"]
+          reason: "use an explicitly seeded rand.New(rand.NewPCG(...)) instead of global randomness in core"
+        - package: "math/rand"
+          except: ["New", "NewSource"]
+          reason: "use an explicitly seeded generator instead of global randomness in core"
+
+  application/holds-ports-and-values:
+    rationale: "Application use cases coordinate ports and domain values, never concrete infrastructure or ad-hoc side-effect callbacks."
+    files: "internal/**/*.go"
+    exclude:
+      paths: ["**/*_test.go"]
+      reason: "Tests may hold fakes."
+    uses: application/holds-ports-and-values
+    with:
+      holderZones: [command, query]
+      portZones: [port]
+      domainZones: [domain]
+      allowExternal:
+        - package: "time"
+          names: ["Time", "Duration", "Location"]
+      allowFuncSignatures:
+        - "func() time.Time"
+
+  inbound/drives-the-application:
+    rationale: "Inbound adapters translate requests into commands and queries and present outcomes; they never call driven ports directly."
+    files: "internal/**/*.go"
+    exclude:
+      paths: ["**/*_test.go"]
+      reason: "Tests wire fakes."
+    uses: inbound/drives-the-application
+    with:
+      inboundZones: [inbound]
+      portZones: [port]
+
+  cqrs/one-use-case-per-file:
+    rationale: "Each command or query file holds at most one exported use case so features stay cohesive and easy to scan by filename."
+    on: [command, query]
+    exclude:
+      paths: ["**/*_test.go"]
+      reason: "Tests group scenarios freely."
+    uses: cqrs/one-use-case-per-file
+    with:
+      zones: [command, query]
+
   go/no-panic-in-library:
     rationale: "Library code returns errors; a panic would stop the bot for the whole Group."
     files: "internal/**/*.go"
     exclude:
       paths: ["**/*_test.go"]
       reason: "Test helpers may panic to fail fixture setup."
-    content:
-      forbid: '\bpanic\s*\('
+    uses: calls/forbidden-targets
+    with:
+      forbid:
+        - package: ""
+          names: ["panic"]
+          reason: "return an error instead of panicking in library code"
 
   go/no-process-exit-in-library:
     rationale: "Only cmd decides to end the process; library code returns errors."
@@ -272,8 +382,21 @@ rules:
     exclude:
       paths: ["**/*_test.go"]
       reason: "Test helpers are outside the library contract."
-    content:
-      forbid: '\b(os\.Exit|log\.(Fatal|Fatalf|Fatalln|Panic|Panicf|Panicln))\s*\('
+    uses: calls/forbidden-targets
+    with:
+      forbid:
+        - package: "os"
+          names: ["Exit"]
+          reason: "only cmd exits the process"
+        - package: "syscall"
+          names: ["Exit"]
+          reason: "only cmd exits the process"
+        - package: "runtime"
+          names: ["Goexit"]
+          reason: "only cmd ends goroutines abruptly"
+        - package: "log"
+          names: ["Fatal", "Fatalf", "Fatalln", "Panic", "Panicf", "Panicln"]
+          reason: "only cmd decides to end the process"
 
   go/no-direct-stdout-in-library:
     rationale: "Library code writes to a supplied writer or logger, never to process stdout."

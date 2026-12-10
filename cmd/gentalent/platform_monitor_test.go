@@ -1,7 +1,6 @@
 package main
 
 import (
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,6 +19,7 @@ import (
 	"gentalent/internal/messaging/infra/beeper"
 	mfiles "gentalent/internal/messaging/infra/files"
 	"gentalent/internal/messaging/port"
+	"gentalent/internal/shared/logging"
 )
 
 type monitorTestServer struct {
@@ -113,7 +113,7 @@ func TestPlatformMonitorLogsTransitionsDetectsExternalDriftAndKeepsRunning(t *te
 	}
 
 	var logBuf lockedBuffer
-	logger := slog.New(slog.NewTextHandler(&logBuf, nil))
+	logger := logging.New(&logBuf, logging.Options{})
 	now := time.Date(2026, 11, 21, 15, 0, 0, 0, time.UTC)
 
 	store := mfiles.NewPlatformStateStore(stateDir)

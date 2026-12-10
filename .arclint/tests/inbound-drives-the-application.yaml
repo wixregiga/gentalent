@@ -1,0 +1,11 @@
+rule: inbound/drives-the-application
+files:
+  go.mod: "module gentalent\n\ngo 1.27\n"
+  internal/nominations/port/card.go: "package port\n\ntype CardMaker interface{ Make() error }\n"
+  internal/nominations/app/command/make_card.go: "package command\n\nimport \"gentalent/internal/nominations/port\"\n\ntype MakeCard struct{ Cards port.CardMaker }\n\nfunc (m MakeCard) Handle() error { return m.Cards.Make() }\n"
+  internal/nominations/delivery/chat/card.go: "package chat\n\nimport (\n\t\"gentalent/internal/nominations/app/command\"\n\t\"gentalent/internal/nominations/port\"\n)\n\nfunc Good(h command.MakeCard) error { return h.Handle() }\n\nfunc Bad(c port.CardMaker) error { return c.Make() }\n"
+expect:
+- kind: violation
+  path: internal/nominations/delivery/chat/card.go
+  line: 10
+  message: "inbound adapter calls driven port CardMaker.Make directly; route through an application command or query instead"

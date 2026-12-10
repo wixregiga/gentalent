@@ -135,7 +135,7 @@ func (c PlatformUpdateCoordinator) now() time.Time {
 	if c.Now != nil {
 		return c.Now()
 	}
-	return time.Now().UTC()
+	return time.Time{}
 }
 
 func stateChanged(prev, next domain.PlatformUpdateState) bool {

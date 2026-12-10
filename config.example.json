@@ -43,7 +43,7 @@
   "same_person_mode": "ai",
   "same_person_agreement_percent": 100,
   "same_person_hours": 24,
-  "who_nominate_delay_seconds": 30,
+  "who_nominate_delay_seconds": 5,
   "who_nominate_hours": 24,
   "timezone": "",
   "awards_auto_monthly": true,

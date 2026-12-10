@@ -1,0 +1,9 @@
+rule: logging/no-global-logger
+files:
+  go.mod: "module gentalent\n\ngo 1.27\n"
+  cmd/gentalent/run.go: "package main\n\nimport sl \"log/slog\"\n\nfunc bad(l *sl.Logger) {\n\tsl.Info(\"ambient\")\n\tl.Info(\"injected\")\n}\n"
+expect:
+- kind: violation
+  path: cmd/gentalent/run.go
+  line: 6
+  message: "forbidden call to log/slog.Info: use an injected logger constructed via internal/shared/logging instead of the global default logger"

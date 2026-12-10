@@ -30,6 +30,7 @@ internal/
     port/                      the agent programs and the image tool
     infra/programs/            codex, claude, agy and the image tool
   shared/                      no product meaning; imported only by cmd, never by a hexagon
+    logging/                   structured slog factory, group scoping, and shared log keys
     sqlitedb/                  open (WAL, busy timeout), migrate by PRAGMA user_version, backup
 ```
 

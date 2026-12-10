@@ -16,10 +16,17 @@ type wording struct {
 }
 
 func present[R any](b *Bot, key string, typed map[domain.Spelling]string, words func(wording, R) []port.Reply) port.Present[R] {
+	return presentWithRefusal(b, key, typed, nil, words)
+}
+
+func presentWithRefusal[R any](b *Bot, key string, typed map[domain.Spelling]string, onRefusal func(domain.Refusal), words func(wording, R) []port.Reply) port.Present[R] {
 	return func(group *domain.Group, result R, err error) ([]port.Reply, error) {
 		w := wording{bot: b, group: group, typed: typed}
 		var refusal domain.Refusal
 		if errors.As(err, &refusal) {
+			if onRefusal != nil {
+				onRefusal(refusal)
+			}
 			text, worded := w.refusal(refusal)
 			if !worded {
 				return nil, err
