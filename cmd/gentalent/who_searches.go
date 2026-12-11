@@ -17,6 +17,10 @@ func newWhoSearches(identifier *aicommand.Identifier, workers int, log *slog.Log
 
 func newWhoSearchesWithSlots(identifier *aicommand.Identifier, workers int, slots chan struct{}, log *slog.Logger) whoSearches {
 	run := func(ctx context.Context, search chat.WhoSearch) chat.WhoResult {
+		if identifier == nil {
+			log.WarnContext(ctx, "who search skipped; AI who search is disabled", "who_search", search.Number)
+			return chat.WhoResult{Number: search.Number, Failure: "AI who search is disabled"}
+		}
 		found, err := identifier.Identify(ctx, aidomain.Description{Text: search.Description, Dir: search.Dir})
 		if err != nil {
 			log.WarnContext(ctx, "who search failed", "who_search", search.Number, "error", err)

@@ -17,6 +17,7 @@ scan:
   exclude:
     - ".live/**"
     - ".state/**"
+    - ".preview/**"
     - "welven_da_great_text/**"
     - ".venv/**"
 

@@ -13,6 +13,7 @@ secrets*.json
 
 # Runtime state: live and dry-run ballots, SQLite WAL/SHM/lock files, DB backups, AI media.
 .state/
+.preview/
 *.sqlite3
 *.sqlite3-*
 *.sqlite3.lock

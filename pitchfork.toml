@@ -1,0 +1,4 @@
+[daemons.preview]
+run = "mise run preview"
+ready_output = "PREVIEW: "
+proxy = false
