@@ -67,6 +67,10 @@ func newPhotoSearches(finder *aicommand.Finder, workers int, log *slog.Logger) p
 
 func newPhotoSearchesWithSlots(finder *aicommand.Finder, workers int, slots chan struct{}, log *slog.Logger) photoSearches {
 	run := func(ctx context.Context, search chat.PhotoSearch) chat.PhotoResult {
+		if finder == nil {
+			log.WarnContext(ctx, "photo search skipped; AI photo search is disabled", "nomination", search.Nomination)
+			return chat.PhotoResult{Nomination: search.Nomination, Failure: "AI photo search is disabled"}
+		}
 		found, err := finder.Find(ctx, aidomain.Subject{Name: search.Person, Pitch: search.Pitch, Dir: search.Dir})
 		if err != nil {
 			log.WarnContext(ctx, "photo search failed", "nomination", search.Nomination, "error", err)

@@ -37,6 +37,7 @@ var subcommands = []subcommand{
 	{"inspect-chat", "Inspect metadata for one explicitly selected chat ID.", inspectChat},
 	{"arm", "Start a ballot database at the newest message; old commands are skipped.", arm},
 	{"run", "Poll the group and reply. Without --live, replies are previews only.", runBot},
+	{"preview", "Run an isolated local dry-run preview with fictional chat inputs (no Beeper).", runPreview},
 	{"status", "Show nominations and replies needing attention (read-only; safe while running).", status},
 	{"feedback", "List !gtfeedback and !gtsuggest entries (read-only; safe while running).", feedback},
 	{"resolve-send", "Record a checked outcome for an uncertain or failed reply.", resolveSend},

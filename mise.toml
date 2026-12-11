@@ -67,3 +67,7 @@ go run ./cmd/gentalent status --live
 [tasks.logs]
 description = "Show recent live GenTalent logs"
 run = "mise daemons logs gentalent -n 50"
+
+[tasks.preview]
+description = "Build this checkout and run an isolated worktree preview with fictional chat inputs"
+run = "./scripts/run-preview.sh"
