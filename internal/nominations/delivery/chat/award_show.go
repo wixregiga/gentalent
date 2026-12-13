@@ -527,14 +527,14 @@ func (w wording) faceOffVoteText(outcome domain.FaceOffVoteOutcome) string {
 		num, name := w.faceOffChoiceLabel(faceOff, cast)
 		headline := fmt.Sprintf("%s changed their vote to #%d %s.", voter, num, name)
 		if outcome.AllVoted {
-			return lines(headline, fmt.Sprintf("%d/%d votes in. Result in 1 minute.", members, members))
+			return lines(headline, fmt.Sprintf("%d/%d votes in. Result in 1 minute.", len(faceOff.Votes), members))
 		}
 		return lines(headline, tally)
 	default:
 		num, name := w.faceOffChoiceLabel(faceOff, cast)
 		headline := fmt.Sprintf("%s voted for #%d %s.", voter, num, name)
 		if outcome.AllVoted {
-			return lines(headline, fmt.Sprintf("%d/%d votes in. Result in 1 minute.", members, members))
+			return lines(headline, fmt.Sprintf("%d/%d votes in. Result in 1 minute.", len(faceOff.Votes), members))
 		}
 		return lines(headline, tally)
 	}
@@ -710,7 +710,7 @@ func (r *Reader) awardStatusSummary(standing port.Standing) string {
 			round = "Final"
 		}
 		matchLine := fmt.Sprintf("Award Show: %s · %s · #1 %s vs #2 %s", title, round, literal(open.FirstName), literal(open.SecondName))
-		voteLine := r.faceOffProgressLine(*open)
+		voteLine := r.faceOffProgressLine(*open, standing.AFK)
 		keys := fmt.Sprintf("Face-off vote: %s1/%s · %s2/%s · %s0 clear · !gtawards", v, e1, v, e2, v)
 		return lines(matchLine, voteLine, keys)
 	}
@@ -759,7 +759,7 @@ func formatRemaining(remaining time.Duration) string {
 	return fmt.Sprintf("%dh %dm", hours, rem)
 }
 
-func (r *Reader) faceOffProgressLine(open port.FaceOffView) string {
+func (r *Reader) faceOffProgressLine(open port.FaceOffView, afk map[domain.MemberID]time.Time) string {
 	members := len(r.config.Members)
 	firstVotes, secondVotes := 0, 0
 	for _, choice := range open.Votes {
@@ -770,9 +770,9 @@ func (r *Reader) faceOffProgressLine(open port.FaceOffView) string {
 		}
 	}
 	deadline := r.faceOffDeadline(open)
-	if !open.AllVotedAt.IsZero() {
+	if !open.AllVotedAt.IsZero() && len(open.Votes) == members {
 		left := max(0, int(math.Round(deadline.Sub(r.config.Now()).Seconds())))
-		return fmt.Sprintf("Votes: %d/%d in (#1: %d · #2: %d). Result in about %ds.", members, members, firstVotes, secondVotes, left)
+		return fmt.Sprintf("Votes: %d/%d in (#1: %d · #2: %d). Result in about %ds.", len(open.Votes), members, firstVotes, secondVotes, left)
 	}
 	ballot := make([]string, 0, members)
 	for _, member := range r.config.Members {
@@ -782,8 +782,16 @@ func (r *Reader) faceOffProgressLine(open port.FaceOffView) string {
 		case domain.ChoiceSecond:
 			ballot = append(ballot, "#2 "+literal(member.Name))
 		default:
-			ballot = append(ballot, "⏳ "+literal(member.Name))
+			if _, isAFK := afk[member.ID]; isAFK {
+				ballot = append(ballot, "💤 "+literal(member.Name))
+			} else {
+				ballot = append(ballot, "⏳ "+literal(member.Name))
+			}
 		}
+	}
+	if !open.AllVotedAt.IsZero() {
+		left := max(0, int(math.Round(deadline.Sub(r.config.Now()).Seconds())))
+		return fmt.Sprintf("Votes: %d/%d in (#1: %d · #2: %d): %s. Result in about %ds.", len(open.Votes), members, firstVotes, secondVotes, strings.Join(ballot, " · "), left)
 	}
 	line := fmt.Sprintf("Votes: %d/%d in (#1: %d · #2: %d): %s", len(open.Votes), members, firstVotes, secondVotes, strings.Join(ballot, " · "))
 	if !deadline.IsZero() {
@@ -810,7 +818,7 @@ func (r *Reader) awardShowStatusText(standing port.Standing) string {
 				lines(
 					fmt.Sprintf("%s · %s", title, round),
 					fmt.Sprintf("#1 %s vs #2 %s", literal(open.FirstName), literal(open.SecondName)),
-					r.faceOffProgressLine(*open),
+					r.faceOffProgressLine(*open, standing.AFK),
 					remaining,
 				),
 				lines(

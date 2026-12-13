@@ -27,29 +27,53 @@ type Group struct {
 
 func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Person, nominations []Nomination, shames []Shame,
 	nameFixes []NameFix, whoSearches []WhoSearch, sameChecks []SameCheck, awardShows []AwardShow, faceOffs []FaceOff, cases ...Case) (*Group, error) {
+	group := &Group{}
+	if err := populateGroup(group, id, members, nil, settings, persons, nominations, shames, nameFixes, whoSearches, sameChecks, awardShows, faceOffs, cases...); err != nil {
+		return nil, err
+	}
+	if err := group.ensureInvariants(); err != nil {
+		return nil, err
+	}
+	return group, nil
+}
+
+func NewGroupWithAFK(id GroupID, members []MemberID, afk map[MemberID]time.Time, settings Settings, persons []Person, nominations []Nomination, shames []Shame,
+	nameFixes []NameFix, whoSearches []WhoSearch, sameChecks []SameCheck, awardShows []AwardShow, faceOffs []FaceOff, cases ...Case) (*Group, error) {
+	group := &Group{}
+	if err := populateGroup(group, id, members, afk, settings, persons, nominations, shames, nameFixes, whoSearches, sameChecks, awardShows, faceOffs, cases...); err != nil {
+		return nil, err
+	}
+	if err := group.ensureInvariants(); err != nil {
+		return nil, err
+	}
+	return group, nil
+}
+
+func populateGroup(group *Group, id GroupID, members []MemberID, afk map[MemberID]time.Time, settings Settings, persons []Person, nominations []Nomination, shames []Shame,
+	nameFixes []NameFix, whoSearches []WhoSearch, sameChecks []SameCheck, awardShows []AwardShow, faceOffs []FaceOff, cases ...Case) error {
 	if settings.SamePersonMode == "" {
 		settings.SamePersonMode = SameModeOff
 	}
 	if settings.SamePersonMode != SameModeOff && settings.SamePersonMode != SameModeAI && settings.SamePersonMode != SameModeVote {
-		return nil, InvalidSamePersonMode{Value: settings.SamePersonMode}
+		return InvalidSamePersonMode{Value: settings.SamePersonMode}
 	}
 	if settings.WhoNominateWindow < 0 {
-		return nil, WhoNominateWindowBelowZero{Value: settings.WhoNominateWindow}
+		return WhoNominateWindowBelowZero{Value: settings.WhoNominateWindow}
 	}
 	if settings.AwardShowPacing == "" {
 		settings.AwardShowPacing = AwardPacingRandom
 	}
 	if settings.AwardShowPacing != AwardPacingRandom && settings.AwardShowPacing != AwardPacingImmediate {
-		return nil, InvalidAwardShowPacing{Value: settings.AwardShowPacing}
+		return InvalidAwardShowPacing{Value: settings.AwardShowPacing}
 	}
 	if settings.AwardShowTiebreak == "" {
 		settings.AwardShowTiebreak = TiebreakCreator
 	}
 	if settings.AwardShowTiebreak != TiebreakCreator && settings.AwardShowTiebreak != TiebreakCoinFlip {
-		return nil, InvalidTiebreakPolicy{Value: settings.AwardShowTiebreak}
+		return InvalidTiebreakPolicy{Value: settings.AwardShowTiebreak}
 	}
 	if settings.AwardShowPacingSpan < 0 {
-		return nil, AwardShowPacingSpanBelowZero{Value: settings.AwardShowPacingSpan}
+		return AwardShowPacingSpanBelowZero{Value: settings.AwardShowPacingSpan}
 	}
 	if settings.AwardShowPacingSpan == 0 {
 		settings.AwardShowPacingSpan = DefaultAwardShowPacingSpan
@@ -57,9 +81,9 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 	if settings.Timezone == nil {
 		settings.Timezone = time.UTC
 	}
-	group := &Group{
+	*group = Group{
 		id:          id,
-		members:     roster(members),
+		members:     rosterWithAFK(members, afk),
 		settings:    settings,
 		nominations: cloneAll(nominations),
 		shames:      slices.Clone(shames),
@@ -74,11 +98,11 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 	named := map[Spelling]PersonID{}
 	for _, person := range persons {
 		if _, twice := group.persons[person.ID]; twice {
-			return nil, fmt.Errorf("Person %s is loaded twice", person.ID)
+			return fmt.Errorf("Person %s is loaded twice", person.ID)
 		}
 		for _, spelling := range person.Spellings {
 			if other, taken := named[spelling]; taken {
-				return nil, fmt.Errorf("the spelling %q names both %s and %s", spelling, other, person.ID)
+				return fmt.Errorf("the spelling %q names both %s and %s", spelling, other, person.ID)
 			}
 			named[spelling] = person.ID
 		}
@@ -87,23 +111,23 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 	for _, person := range group.persons {
 		if person.MergedInto != "" {
 			if person.MergedInto == person.ID {
-				return nil, fmt.Errorf("Person %s is merged into themselves", person.ID)
+				return fmt.Errorf("Person %s is merged into themselves", person.ID)
 			}
 			if _, known := group.persons[person.MergedInto]; !known {
-				return nil, fmt.Errorf("Person %s is merged into %s, who is not loaded", person.ID, person.MergedInto)
+				return fmt.Errorf("Person %s is merged into %s, who is not loaded", person.ID, person.MergedInto)
 			}
 		}
 	}
 	for _, nomination := range group.nominations {
 		if _, known := group.persons[nomination.Person]; !known {
-			return nil, fmt.Errorf("Nomination %d names Person %s, who is not loaded", nomination.Number, nomination.Person)
+			return fmt.Errorf("Nomination %d names Person %s, who is not loaded", nomination.Number, nomination.Person)
 		}
 		if nomination.MergedInto != "" {
 			if nomination.MergedInto == nomination.Person {
-				return nil, fmt.Errorf("Nomination %d is merged into its own Person %s", nomination.Number, nomination.Person)
+				return fmt.Errorf("Nomination %d is merged into its own Person %s", nomination.Number, nomination.Person)
 			}
 			if _, known := group.persons[nomination.MergedInto]; !known {
-				return nil, fmt.Errorf("Nomination %d is merged into Person %s, who is not loaded", nomination.Number, nomination.MergedInto)
+				return fmt.Errorf("Nomination %d is merged into Person %s, who is not loaded", nomination.Number, nomination.MergedInto)
 			}
 		}
 	}
@@ -111,48 +135,28 @@ func NewGroup(id GroupID, members []MemberID, settings Settings, persons []Perso
 	for _, search := range group.whoSearches {
 		if person := search.Figure.Person; person != "" {
 			if _, known := group.persons[person]; !known {
-				return nil, fmt.Errorf("who search %d names Person %s, who is not loaded", search.Number, person)
+				return fmt.Errorf("who search %d names Person %s, who is not loaded", search.Number, person)
 			}
 		}
 	}
 	for _, check := range group.sameChecks {
 		if _, known := group.persons[check.Original]; !known {
-			return nil, fmt.Errorf("same check %d names original Person %s, who is not loaded", check.Number, check.Original)
+			return fmt.Errorf("same check %d names original Person %s, who is not loaded", check.Number, check.Original)
 		}
 		if _, known := group.persons[check.Duplicate]; !known {
-			return nil, fmt.Errorf("same check %d names duplicate Person %s, who is not loaded", check.Number, check.Duplicate)
+			return fmt.Errorf("same check %d names duplicate Person %s, who is not loaded", check.Number, check.Duplicate)
 		}
 	}
 	slices.SortFunc(group.nameFixes, func(a, b NameFix) int { return int(a.Number - b.Number) })
 	slices.SortFunc(group.whoSearches, func(a, b WhoSearch) int { return int(a.Number - b.Number) })
 	slices.SortFunc(group.sameChecks, func(a, b SameCheck) int { return int(a.Number - b.Number) })
 	if err := group.loadAwardShows(); err != nil {
-		return nil, err
+		return err
 	}
 	if err := group.loadCases(); err != nil {
-		return nil, err
+		return err
 	}
-	if err := errors.Join(
-		group.EnsureGroupHasAtLeastTwoMembers(),
-		group.EnsureNominationLimitNotLessThanOne(),
-		group.EnsureOneOpenNominationPerPerson(),
-		group.EnsureCertifiedByUnanimousYes(),
-		group.EnsureOnePendingNameFixPerPerson(),
-		group.EnsureNameFixAgreementPercentageWithinRange(),
-		group.EnsureNameFixWindowAtLeastOneHour(),
-		group.EnsureOneActiveSameCheckPerPair(),
-		group.EnsureSamePersonAgreementPercentageWithinRange(),
-		group.EnsureSamePersonWindowAtLeastOneHour(),
-		group.EnsureWhoNominateDelayNotNegative(),
-		group.EnsureOneActiveAwardShowPerGroup(),
-		group.EnsureOneOpenFaceOffPerAwardShow(),
-		group.EnsureOneCompletedAwardShowPerPeriod(),
-		group.EnsureFaceOffWindowAtLeastOneHour(),
-		group.EnsureRenominationLimitWithinRange(),
-	); err != nil {
-		return nil, err
-	}
-	return group, nil
+	return nil
 }
 
 func (g *Group) Person(id PersonID) (Person, bool) {
@@ -231,12 +235,39 @@ func (g *Group) Shames() []Shame {
 	return slices.Clone(g.shames)
 }
 
-func roster(ids []MemberID) []Member {
+func rosterWithAFK(ids []MemberID, afk map[MemberID]time.Time) []Member {
 	members := make([]Member, len(ids))
 	for i, id := range ids {
-		members[i] = Member{ID: id}
+		member := Member{ID: id}
+		if at, ok := afk[id]; ok {
+			member.AFK = true
+			member.AFKAt = at
+		}
+		members[i] = member
 	}
 	return members
+}
+
+func (g *Group) ensureInvariants() error {
+	return errors.Join(
+		g.EnsureGroupHasAtLeastTwoMembers(),
+		g.EnsureAtLeastTwoActiveMembers(),
+		g.EnsureNominationLimitNotLessThanOne(),
+		g.EnsureOneOpenNominationPerPerson(),
+		g.EnsureCertifiedByUnanimousYes(),
+		g.EnsureOnePendingNameFixPerPerson(),
+		g.EnsureNameFixAgreementPercentageWithinRange(),
+		g.EnsureNameFixWindowAtLeastOneHour(),
+		g.EnsureOneActiveSameCheckPerPair(),
+		g.EnsureSamePersonAgreementPercentageWithinRange(),
+		g.EnsureSamePersonWindowAtLeastOneHour(),
+		g.EnsureWhoNominateDelayNotNegative(),
+		g.EnsureOneActiveAwardShowPerGroup(),
+		g.EnsureOneOpenFaceOffPerAwardShow(),
+		g.EnsureOneCompletedAwardShowPerPeriod(),
+		g.EnsureFaceOffWindowAtLeastOneHour(),
+		g.EnsureRenominationLimitWithinRange(),
+	)
 }
 
 func (g *Group) Nomination(number NominationNumber) (Nomination, bool) {
@@ -378,6 +409,7 @@ func (g *Group) RenominationsRemaining(person PersonID) int {
 
 func (g *Group) clone() *Group {
 	copied := *g
+	copied.members = slices.Clone(g.members)
 	copied.nominations = cloneAll(g.nominations)
 	copied.shames = slices.Clone(g.shames)
 	copied.persons = make(map[PersonID]Person, len(g.persons))

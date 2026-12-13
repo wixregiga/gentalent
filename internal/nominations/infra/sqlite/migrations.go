@@ -53,5 +53,11 @@ func Migrations() []func(context.Context, *sql.Tx) error {
 			}
 			return nil
 		},
+		func(ctx context.Context, tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, afkSchema); err != nil {
+				return fmt.Errorf("create the AFK schema: %w", err)
+			}
+			return nil
+		},
 	}
 }

@@ -141,22 +141,31 @@ contexts:
             verified_by:
               - internal/nominations/domain/group_test.go:TestRenominationLimitWithinRange
               - cmd/gentalent/config_test.go:TestRenominationLimitOutOfRangeRefusesToStartAndNamesTheSetting
+          at-least-two-active-members:
+            statement: >-
+              A Group always has at least two active Members who are not AFK.
+            verified_by:
+              - internal/nominations/domain/afk_test.go:TestAtLeastTwoActiveMembers
         assertions:
           open-nominations-within-group-limit:
             on: Nominate
             statement: >-
               A Member nominates a person only while the Group has fewer open
-              Nominations than its open nomination limit.
+              Nominations waiting on active Members than its open nomination
+              limit.
             verified_by:
               - internal/nominations/domain/group_test.go:TestOpenNominationsWithinGroupLimit
               - internal/nominations/domain/group_test.go:TestLoweringTheGroupLimitRefusesOnlyNewNominations
+              - internal/nominations/domain/afk_test.go:TestOpenNominationsWaitingOnlyOnAfkBypassLimits
           open-nominations-within-member-limit:
             on: Nominate
             statement: >-
               A Member nominates a person only while that Member has fewer open
-              Nominations than the member open nomination limit.
+              Nominations waiting on active Members than the member open
+              nomination limit.
             verified_by:
               - internal/nominations/domain/group_test.go:TestOpenNominationsWithinMemberLimit
+              - internal/nominations/domain/afk_test.go:TestOpenNominationsWaitingOnlyOnAfkBypassLimits
           nominations-per-message-within-limit:
             on: Nominate
             statement: >-
@@ -168,10 +177,11 @@ contexts:
             on: CastVote
             statement: >-
               A Member's vote names its Nomination whenever more than one
-              Nomination is open.
+              Nomination is open unless only one still needs active votes.
             verified_by:
               - internal/nominations/domain/group_test.go:TestVoteNamesItsNomination
               - internal/nominations/domain/group_test.go:TestUnnamedVoteCountsWithOneOpenNomination
+              - internal/nominations/domain/afk_test.go:TestUnnamedVoteTargetsSingleActiveNominationWithAfkParked
           renominated-only-through-renomination:
             on: Nominate
             statement: >-
@@ -454,10 +464,12 @@ contexts:
           face-off-closed-when-due:
             on: CloseDueFaceOff
             statement: >-
-              An open FaceOff closes only a minute after every Member votes or
-              once the Group's FaceOff window expires.
+              An open FaceOff closes only a minute after every Member votes, a
+              minute after active Members clinch a Group majority while someone
+              is AFK, or once the FaceOff window expires.
             verified_by:
               - internal/nominations/domain/award_show_test.go:TestFaceOffClosedWhenDue
+              - internal/nominations/domain/afk_test.go:TestFaceOffClosesEarlyOnlyOnClinchedGroupMajorityWhileAfk
           face-off-decided-by-majority:
             on: CloseDueFaceOff
             statement: A closed FaceOff is won by the Person with more votes.
@@ -515,6 +527,30 @@ contexts:
             verified_by:
               - internal/nominations/domain/finalize_test.go:TestFinalRejectionBansRenomination
               - internal/nominations/infra/sqlite/renomination_store_test.go:TestRenominationBanIsPermanent
+          afk-marked-only-by-self-or-creator:
+            on: MarkAFK
+            statement: >-
+              Only a Member themselves or the Group creator marks that Member
+              AFK.
+            verified_by:
+              - internal/nominations/domain/afk_test.go:TestAfkMarkedOnlyBySelfOrCreator
+              - internal/nominations/delivery/chat/afk_test.go:TestAfkAndBackCommands
+          back-marked-only-by-self-or-creator:
+            on: MarkBack
+            statement: >-
+              Only a Member themselves or the Group creator marks that Member
+              back from AFK.
+            verified_by:
+              - internal/nominations/domain/afk_test.go:TestBackMarkedOnlyBySelfOrCreator
+              - internal/nominations/delivery/chat/afk_test.go:TestAfkAndBackCommands
+          vote-returns-afk-member:
+            on: CastVote
+            statement: >-
+              A voting or nominating action by an AFK Member marks them back
+              from AFK.
+            verified_by:
+              - internal/nominations/domain/afk_test.go:TestVoteReturnsAfkMember
+              - internal/nominations/delivery/chat/afk_test.go:TestAfkAutoReturnAndReadOnlyStaysAfk
     value_objects:
       CertificationStatus:
         definition: >-

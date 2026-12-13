@@ -22,6 +22,7 @@ func (g *Group) Nominate(by MemberID, candidates []Candidate, at time.Time) ([]N
 	if err := next.requireMember(by); err != nil {
 		return nil, err
 	}
+	next.clearAFK(by)
 	people, err := next.people(candidates, at)
 	if err != nil {
 		return nil, err
@@ -70,24 +71,10 @@ func (g *Group) Nominate(by MemberID, candidates []Candidate, at time.Time) ([]N
 		next.persons[people[k]] = Person{ID: people[k], Name: candidate.Name, Spellings: []Spelling{candidate.Spelling}}
 		nominated[k] = NominateOutcome{Number: next.openNomination(by, people[k], candidate, at).Number}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.AssertVoteReturnsAfkMember(by); err != nil {
+		return nil, err
+	}
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -99,6 +86,7 @@ func (g *Group) Renominate(by MemberID, candidates []Candidate, at time.Time) ([
 	if err := next.requireMember(by); err != nil {
 		return nil, err
 	}
+	next.clearAFK(by)
 	if err := next.AssertRenominatedOnlyWhenGroupAllows(); err != nil {
 		return nil, err
 	}
@@ -130,24 +118,10 @@ func (g *Group) Renominate(by MemberID, candidates []Candidate, at time.Time) ([
 	for k, candidate := range candidates {
 		renominated = append(renominated, next.openNomination(by, people[k], candidate, at))
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.AssertVoteReturnsAfkMember(by); err != nil {
+		return nil, err
+	}
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -224,21 +198,21 @@ func (g *Group) AssertNominationsPerMessageWithinLimit(count int) error {
 }
 
 func (g *Group) AssertOpenNominationsWithinGroupLimit() error {
-	if open, limit := g.open(), g.settings.GroupOpenNominationLimit; len(open) >= limit {
+	if open, limit := g.openWaitingOnActive(), g.settings.GroupOpenNominationLimit; len(open) >= limit {
 		return Refusal{Rule: OpenNominationsWithinGroupLimit, Numbers: numbers(open), Limit: limit}
 	}
 	return nil
 }
 
 func (g *Group) AssertOpenNominationsWithinMemberLimit(member MemberID) error {
-	if open, limit := g.openOf(member), g.settings.MemberOpenNominationLimit; len(open) >= limit {
+	if open, limit := g.openWaitingOnActiveOf(member), g.settings.MemberOpenNominationLimit; len(open) >= limit {
 		return Refusal{Rule: OpenNominationsWithinMemberLimit, Numbers: numbers(open), Limit: limit}
 	}
 	return nil
 }
 
 func (g *Group) AssertMessageNominatesAllOrNone(member MemberID, count int) error {
-	room := min(g.settings.GroupOpenNominationLimit-len(g.open()), g.settings.MemberOpenNominationLimit-len(g.openOf(member)))
+	room := min(g.settings.GroupOpenNominationLimit-len(g.openWaitingOnActive()), g.settings.MemberOpenNominationLimit-len(g.openWaitingOnActiveOf(member)))
 	if count > room {
 		return Refusal{Rule: MessageNominatesAllOrNone, Room: max(room, 0)}
 	}

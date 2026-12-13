@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -96,6 +95,7 @@ func (g *Group) ProposeSameCheck(by MemberID, first, second Ref, at time.Time) (
 	if err := next.requireMember(by); err != nil {
 		return SameCheck{}, err
 	}
+	next.clearAFK(by)
 	if err := next.AssertSameCheckOnlyWhenGroupAllows(); err != nil {
 		return SameCheck{}, err
 	}
@@ -142,24 +142,10 @@ func (g *Group) ProposeSameCheck(by MemberID, first, second Ref, at time.Time) (
 		Status:              status,
 	}
 	next.sameChecks = append(next.sameChecks, check)
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.AssertVoteReturnsAfkMember(by); err != nil {
+		return SameCheck{}, err
+	}
+	if err := next.ensureInvariants(); err != nil {
 		return SameCheck{}, err
 	}
 	if status == SamePending {
@@ -183,24 +169,7 @@ func (g *Group) ClaimSameChecks() ([]SameCheck, error) {
 			claimed = append(claimed, check.clone())
 		}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -218,24 +187,7 @@ func (g *Group) ResolveSameCheck(number SameCheckNumber, same bool, reason, prov
 	dup := next.canonical(check.Duplicate)
 	if orig == dup {
 		check.Status, check.Reason, check.Provider, check.EndedAt = SameStopped, reason, provider, at
-		if err := errors.Join(
-			next.EnsureGroupHasAtLeastTwoMembers(),
-			next.EnsureNominationLimitNotLessThanOne(),
-			next.EnsureOneOpenNominationPerPerson(),
-			next.EnsureCertifiedByUnanimousYes(),
-			next.EnsureOnePendingNameFixPerPerson(),
-			next.EnsureNameFixAgreementPercentageWithinRange(),
-			next.EnsureNameFixWindowAtLeastOneHour(),
-			next.EnsureOneActiveSameCheckPerPair(),
-			next.EnsureSamePersonAgreementPercentageWithinRange(),
-			next.EnsureSamePersonWindowAtLeastOneHour(),
-			next.EnsureWhoNominateDelayNotNegative(),
-			next.EnsureOneActiveAwardShowPerGroup(),
-			next.EnsureOneOpenFaceOffPerAwardShow(),
-			next.EnsureOneCompletedAwardShowPerPeriod(),
-			next.EnsureFaceOffWindowAtLeastOneHour(),
-			next.EnsureRenominationLimitWithinRange(),
-		); err != nil {
+		if err := next.ensureInvariants(); err != nil {
 			return SameCheck{}, err
 		}
 		*g = *next
@@ -258,24 +210,7 @@ func (g *Group) ResolveSameCheck(number SameCheckNumber, same bool, reason, prov
 	check.Reason = reason
 	check.Provider = provider
 	check.EndedAt = at
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return SameCheck{}, err
 	}
 	*g = *next
@@ -291,24 +226,7 @@ func (g *Group) FailSameCheck(number SameCheckNumber, at time.Time) (SameCheck, 
 	check := &next.sameChecks[i]
 	check.Status = SameFailed
 	check.EndedAt = at
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return SameCheck{}, err
 	}
 	*g = *next
@@ -325,24 +243,7 @@ func (g *Group) AbandonInterruptedSameChecks(at time.Time) ([]SameCheck, error) 
 			abandoned = append(abandoned, check.clone())
 		}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -354,6 +255,7 @@ func (g *Group) AgreeToSameCheck(by MemberID, number SameCheckNumber, at time.Ti
 	if err := next.requireMember(by); err != nil {
 		return SameCheck{}, err
 	}
+	next.clearAFK(by)
 	i, ok := next.sameIndex(number)
 	if !ok || !next.sameChecks[i].Pending() {
 		return SameCheck{}, Refusal{Rule: NoPendingSameCheck, SameCheck: number}
@@ -364,24 +266,7 @@ func (g *Group) AgreeToSameCheck(by MemberID, number SameCheckNumber, at time.Ti
 	dup := next.canonical(check.Duplicate)
 	if orig == dup {
 		check.Status, check.EndedAt = SameStopped, at
-		if err := errors.Join(
-			next.EnsureGroupHasAtLeastTwoMembers(),
-			next.EnsureNominationLimitNotLessThanOne(),
-			next.EnsureOneOpenNominationPerPerson(),
-			next.EnsureCertifiedByUnanimousYes(),
-			next.EnsureOnePendingNameFixPerPerson(),
-			next.EnsureNameFixAgreementPercentageWithinRange(),
-			next.EnsureNameFixWindowAtLeastOneHour(),
-			next.EnsureOneActiveSameCheckPerPair(),
-			next.EnsureSamePersonAgreementPercentageWithinRange(),
-			next.EnsureSamePersonWindowAtLeastOneHour(),
-			next.EnsureWhoNominateDelayNotNegative(),
-			next.EnsureOneActiveAwardShowPerGroup(),
-			next.EnsureOneOpenFaceOffPerAwardShow(),
-			next.EnsureOneCompletedAwardShowPerPeriod(),
-			next.EnsureFaceOffWindowAtLeastOneHour(),
-			next.EnsureRenominationLimitWithinRange(),
-		); err != nil {
+		if err := next.ensureInvariants(); err != nil {
 			return SameCheck{}, err
 		}
 		*g = *next
@@ -402,24 +287,10 @@ func (g *Group) AgreeToSameCheck(by MemberID, number SameCheckNumber, at time.Ti
 	if err := next.AssertDuplicateNominatorConfirmsSamePerson(*check, by); err != nil {
 		return SameCheck{}, err
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.AssertVoteReturnsAfkMember(by); err != nil {
+		return SameCheck{}, err
+	}
+	if err := next.ensureInvariants(); err != nil {
 		return SameCheck{}, err
 	}
 	*g = *next
@@ -431,6 +302,7 @@ func (g *Group) RejectSameCheck(by MemberID, number SameCheckNumber, at time.Tim
 	if err := next.requireMember(by); err != nil {
 		return SameCheck{}, false, err
 	}
+	next.clearAFK(by)
 	i, ok := next.sameIndex(number)
 	if !ok || !next.sameChecks[i].Pending() {
 		return SameCheck{}, false, Refusal{Rule: NoPendingSameCheck, SameCheck: number}
@@ -452,24 +324,10 @@ func (g *Group) RejectSameCheck(by MemberID, number SameCheckNumber, at time.Tim
 	if err := next.AssertSameCheckStoppedWhenAgreementIsOutOfReach(*check); err != nil {
 		return SameCheck{}, false, err
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.AssertVoteReturnsAfkMember(by); err != nil {
+		return SameCheck{}, false, err
+	}
+	if err := next.ensureInvariants(); err != nil {
 		return SameCheck{}, false, err
 	}
 	*g = *next
@@ -514,24 +372,7 @@ func (g *Group) CountSameCheckReactions(number SameCheckNumber, reactions map[Me
 			outcomes = append(outcomes, SameReactionOutcome{Check: updated.Number, Member: member.ID, Status: updated.Status, IgnoredNo: ignoredNo})
 		}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -548,24 +389,7 @@ func (g *Group) ExpireSameChecks(now time.Time) ([]SameCheck, error) {
 			lapsed = append(lapsed, check.clone())
 		}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
