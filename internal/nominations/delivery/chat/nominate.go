@@ -131,7 +131,7 @@ func (w wording) announcement(number domain.NominationNumber, from Member, msg M
 
 func (w wording) voteKeys(number domain.NominationNumber) string {
 	v := w.bot.config.votePrefix()
-	if len(w.group.Open()) > 1 {
+	if len(w.group.Open()) > 1 && !w.group.IsSingleActiveTarget(number) {
 		return fmt.Sprintf("Vote: %sY %d yes · %sN %d no · %sC %d clear", v, number, v, number, v, number)
 	}
 	return fmt.Sprintf("Vote: %sY yes · %sN no · %sC clear", v, v, v)

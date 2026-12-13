@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gentalent/internal/nominations/domain"
 	"gentalent/internal/nominations/port"
@@ -24,6 +25,7 @@ type fakePorts struct {
 	awardShows  []domain.AwardShow
 	faceOffs    []domain.FaceOff
 	cases       []domain.Case
+	afk         map[domain.MemberID]time.Time
 	handled     map[string]bool
 	outbox      []port.Reply
 	relayed     map[string]bool
@@ -39,7 +41,7 @@ func newFakePorts(t *testing.T, members []domain.MemberID, settings domain.Setti
 
 func (f *fakePorts) group() *domain.Group {
 	f.t.Helper()
-	group, err := domain.NewGroup("group-test", f.members, f.settings, f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks, f.awardShows, f.faceOffs, f.cases...)
+	group, err := domain.NewGroupWithAFK("group-test", f.members, f.afk, f.settings, f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks, f.awardShows, f.faceOffs, f.cases...)
 	if err != nil {
 		f.t.Fatalf("load the Group: %v", err)
 	}
@@ -77,8 +79,8 @@ func (f *fakePorts) Apply(_ context.Context, messageID string, change port.Chang
 		return err
 	}
 	f.claim(messageID)
-	f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks, f.awardShows, f.faceOffs, f.cases =
-		group.Persons(), group.Nominations(), group.Shames(), group.NameFixes(), group.WhoSearches(), group.SameChecks(), group.AwardShows(), group.FaceOffs(), group.Cases()
+	f.persons, f.nominations, f.shames, f.nameFixes, f.whoSearches, f.sameChecks, f.awardShows, f.faceOffs, f.cases, f.afk =
+		group.Persons(), group.Nominations(), group.Shames(), group.NameFixes(), group.WhoSearches(), group.SameChecks(), group.AwardShows(), group.FaceOffs(), group.Cases(), group.AFKMembers()
 	f.queue(replies)
 	return nil
 }
@@ -140,7 +142,7 @@ func (f *fakePorts) name(id domain.PersonID) string {
 
 func (f *fakePorts) Standing(context.Context) (port.Standing, error) {
 	f.standingCalls++
-	var standing port.Standing
+	standing := port.Standing{AFK: maps.Clone(f.afk)}
 	latest := map[domain.PersonID]domain.Nomination{}
 	var order []domain.PersonID
 	for _, n := range f.nominations {

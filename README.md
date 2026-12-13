@@ -25,6 +25,7 @@ Replies come from the account paired with Beeper, prefixed `@gentalent-bot says:
 | `!gtawards` / `!gtawards status` | Award show status: the open face-off, its votes and when it closes. `!gtawards champions` lists past Champions. |
 | `!gtawards month [YYYY-MM]` / `!gtawards year [YYYY]` / `!gtawards all` | Start an award show over that period's certified nominees (last month or last year by default). Monthly and yearly shows also start themselves once the period ends (`awards_auto_monthly`, `awards_auto_yearly`). `!gtawards next` opens the next face-off early; `!gtawards cancel` stops the show. |
 | `!1` / `!2` / `!0` (and `!!1` / `!!2` / `!!0`, or `!gtawards clear`) | Vote for face-off contestant #1 or #2, or clear your vote. Choice reactions (`1️⃣` / `2️⃣`, set by `awards_choice_emojis`) on the face-off count the same way. The Champion gets a crowned portrait. |
+| `!gtafk [@Name]` / `!gtback [@Name]` | Step away (or return) without holding up open-nomination limits or clinched award-show face-offs; at least 2 active members must remain. Group creator can mark others. Voting or nominating automatically marks you back. |
 | `!gtfeedback idea` / `!gtsuggest idea` | Log an idea for the bot. Read them with `go run ./cmd/gentalent feedback --live`. |
 
 Messages from outside the configured groups and rosters, and edited, deleted or hidden

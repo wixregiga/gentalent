@@ -6,6 +6,10 @@ type Rule string
 
 const (
 	GroupHasAtLeastTwoMembers                  Rule = "group-has-at-least-two-members"
+	AtLeastTwoActiveMembers                    Rule = "at-least-two-active-members"
+	AfkMarkedOnlyBySelfOrCreator               Rule = "afk-marked-only-by-self-or-creator"
+	BackMarkedOnlyBySelfOrCreator              Rule = "back-marked-only-by-self-or-creator"
+	VoteReturnsAfkMember                       Rule = "vote-returns-afk-member"
 	OneOpenNominationPerPerson                 Rule = "one-open-nomination-per-person"
 	CertifiedByUnanimousYes                    Rule = "certified-by-unanimous-yes"
 	OpenNominationsWithinGroupLimit            Rule = "open-nominations-within-group-limit"
@@ -88,6 +92,7 @@ const (
 
 type Refusal struct {
 	Rule        Rule
+	Member      MemberID
 	Numbers     []NominationNumber
 	Ref         Ref
 	Limit       int

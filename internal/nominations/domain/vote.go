@@ -40,6 +40,7 @@ func (g *Group) CastVote(by MemberID, ballots []Ballot, at time.Time) ([]VoteOut
 	if err := next.requireMember(by); err != nil {
 		return nil, err
 	}
+	next.clearAFK(by)
 	var outcomes []VoteOutcome
 	for _, ballot := range ballots {
 		if err := next.AssertVoteNamesItsNomination(ballot.Nomination); err != nil {
@@ -65,24 +66,10 @@ func (g *Group) CastVote(by MemberID, ballots []Ballot, at time.Time) ([]VoteOut
 		outcome.ByCloseSpelling = byCloseSpelling(ballot.Nomination)
 		outcomes = append(outcomes, outcome)
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.AssertVoteReturnsAfkMember(by); err != nil {
+		return nil, err
+	}
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -106,29 +93,18 @@ func (g *Group) CountReactions(number NominationNumber, reactions map[MemberID]V
 		if after == NotVoted && next.AssertRemovedReactionClearsOnlyItsVote(*nomination, member.ID, before) != nil {
 			continue
 		}
+		if next.AssertVotesChangeUntilTheLastVote(*nomination) == nil {
+			next.clearAFK(member.ID)
+			if err := next.AssertVoteReturnsAfkMember(member.ID); err != nil {
+				return nil, err
+			}
+		}
 		if nomination.Votes[member.ID] == after || next.AssertVotesChangeUntilTheLastVote(*nomination) != nil {
 			continue
 		}
 		outcomes = append(outcomes, next.vote(i, member.ID, after, at))
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -136,10 +112,29 @@ func (g *Group) CountReactions(number NominationNumber, reactions map[MemberID]V
 }
 
 func (g *Group) AssertVoteNamesItsNomination(ref Ref) error {
-	if open := g.open(); ref.Unnamed() && len(open) > 1 {
-		return Refusal{Rule: VoteNamesItsNomination, Numbers: numbers(open)}
+	if !ref.Unnamed() {
+		return nil
 	}
-	return nil
+	open := g.open()
+	if len(open) <= 1 {
+		return nil
+	}
+	if _, single := g.unnamedTarget(); single {
+		return nil
+	}
+	return Refusal{Rule: VoteNamesItsNomination, Numbers: numbers(open)}
+}
+
+func (g *Group) unnamedTarget() (NominationNumber, bool) {
+	open := g.open()
+	if len(open) == 1 {
+		return open[0].Number, true
+	}
+	active := g.openWaitingOnActive()
+	if len(active) == 1 {
+		return active[0].Number, true
+	}
+	return 0, false
 }
 
 func (g *Group) AssertCloseSpellingNamesOnlyAnOpenNomination(ref Ref) error {
@@ -223,8 +218,11 @@ func (g *Group) openFor(ref Ref) (int, bool, error) {
 	if len(open) == 0 {
 		return 0, false, nil
 	}
-	i, _ := g.index(open[0].Number)
-	return i, true, nil
+	if target, ok := g.unnamedTarget(); ok {
+		i, _ := g.index(target)
+		return i, true, nil
+	}
+	return 0, false, Refusal{Rule: VoteNamesItsNomination, Numbers: numbers(open)}
 }
 
 func byCloseSpelling(ref Ref) bool {

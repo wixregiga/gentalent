@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
 	"maps"
 	"math/rand/v2"
@@ -402,24 +401,7 @@ func (g *Group) StartAwardShow(by MemberID, kind AwardShowKind, period string, a
 			next.faceOffs[i].ScheduledAt = next.pacedAt(show, at, next.remainingFaceOffs(show.Number), pacing)
 		}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return AwardShowStartOutcome{}, err
 	}
 	*g = *next
@@ -446,24 +428,7 @@ func (g *Group) CancelAwardShow(by MemberID, at time.Time) (AwardShow, error) {
 			faceOff.Status = FaceOffCancelled
 		}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return AwardShow{}, err
 	}
 	*g = *next
@@ -485,24 +450,7 @@ func (g *Group) OpenDueFaceOff(now time.Time) (AwardShow, FaceOff, bool, error) 
 		return AwardShow{}, FaceOff{}, false, nil
 	}
 	next.openFaceOffAt(i, now)
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return AwardShow{}, FaceOff{}, false, err
 	}
 	*g = *next
@@ -530,24 +478,7 @@ func (g *Group) SummonNextFaceOff(by MemberID, at time.Time) (AwardShow, FaceOff
 		return AwardShow{}, FaceOff{}, Refusal{Rule: NoWaitingFaceOff, AwardShow: number}
 	}
 	next.openFaceOffAt(i, at)
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return AwardShow{}, FaceOff{}, err
 	}
 	*g = *next
@@ -580,25 +511,12 @@ func (g *Group) CastFaceOffVote(by MemberID, target FaceOffNumber, choice FaceOf
 	if err := next.AssertFaceOffVotesChangeUntilClose(open, at); err != nil {
 		return FaceOffVoteOutcome{}, err
 	}
+	next.clearAFK(by)
+	if err := next.AssertVoteReturnsAfkMember(by); err != nil {
+		return FaceOffVoteOutcome{}, err
+	}
 	outcome := next.faceOffVote(i, by, choice, VoteByText, at)
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return FaceOffVoteOutcome{}, err
 	}
 	*g = *next
@@ -696,29 +614,16 @@ func (g *Group) CountFaceOffReactions(number FaceOffNumber, reactions map[Member
 		if after == ChoiceNone && next.AssertRemovedFaceOffReactionClearsOnlyItsVote(*faceOff, member.ID, before) != nil {
 			continue
 		}
+		next.clearAFK(member.ID)
+		if err := next.AssertVoteReturnsAfkMember(member.ID); err != nil {
+			return nil, err
+		}
 		if faceOff.Votes[member.ID] == after {
 			continue
 		}
 		outcomes = append(outcomes, next.faceOffVote(i, member.ID, after, VoteByReaction, at))
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -766,29 +671,16 @@ func (g *Group) CountFaceOffSourceReactions(number FaceOffNumber, observed map[F
 		if after == ChoiceNone && next.AssertRemovedFaceOffReactionClearsOnlyItsVote(*faceOff, member.ID, before) != nil {
 			continue
 		}
+		next.clearAFK(member.ID)
+		if err := next.AssertVoteReturnsAfkMember(member.ID); err != nil {
+			return nil, err
+		}
 		if faceOff.Votes[member.ID] == after {
 			continue
 		}
 		outcomes = append(outcomes, next.faceOffVote(i, member.ID, after, VoteByReaction, at))
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -818,24 +710,7 @@ func (g *Group) CloseDueFaceOff(now time.Time, seed int64) (FaceOffCloseOutcome,
 		return FaceOffCloseOutcome{}, false, err
 	}
 	opened, scheduled := next.proceed(s, now, pacing)
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return FaceOffCloseOutcome{}, false, err
 	}
 	*g = *next
@@ -860,24 +735,7 @@ func (g *Group) ClaimChampionMedia() ([]AwardShow, error) {
 		show.ChampionMedia = ChampionMediaCreating
 		claimed = append(claimed, show.clone())
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -893,24 +751,7 @@ func (g *Group) AttachChampionMedia(number AwardShowNumber, path, provider strin
 	show.ChampionMedia = ChampionMediaReady
 	show.ChampionMediaPath = path
 	show.ChampionMediaProvider = provider
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return AwardShow{}, err
 	}
 	*g = *next
@@ -924,24 +765,7 @@ func (g *Group) FailChampionMedia(number AwardShowNumber) (AwardShow, error) {
 	}
 	show := &next.awardShows[s]
 	show.ChampionMedia = ChampionMediaFailed
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return AwardShow{}, err
 	}
 	*g = *next
@@ -957,24 +781,7 @@ func (g *Group) AbandonInterruptedChampionMedia() ([]AwardShow, error) {
 			abandoned = append(abandoned, show.clone())
 		}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -1225,7 +1032,7 @@ func (g *Group) AssertRemovedFaceOffReactionClearsOnlyItsVote(faceOff FaceOff, m
 }
 
 func (g *Group) AssertFaceOffClosedWhenDue(faceOff FaceOff, now time.Time) error {
-	allVoted := !faceOff.AllVotedAt.IsZero() && now.Sub(faceOff.AllVotedAt) >= ResultDelay
+	allVoted := !faceOff.AllVotedAt.IsZero() && g.faceOffReadyForEarlyClose(faceOff) && now.Sub(faceOff.AllVotedAt) >= ResultDelay
 	expired := !now.Before(faceOff.OpenedAt.Add(g.settings.FaceOffWindow))
 	if faceOff.Status != FaceOffOpen || (!allVoted && !expired) {
 		return Refusal{Rule: FaceOffClosedWhenDue, AwardShow: faceOff.Show, FaceOff: faceOff.Number, Next: g.FaceOffDeadline(faceOff)}
@@ -1518,7 +1325,7 @@ func (g *Group) faceOffVote(i int, member MemberID, choice FaceOffChoice, source
 			outcome.Change = VoteChanged
 		}
 		record(&faceOff.Votes, member, choice)
-		if len(faceOff.Votes) < len(g.members) {
+		if !g.faceOffReadyForEarlyClose(*faceOff) {
 			faceOff.AllVotedAt = time.Time{}
 		} else if faceOff.AllVotedAt.IsZero() {
 			faceOff.AllVotedAt = at
@@ -1526,6 +1333,48 @@ func (g *Group) faceOffVote(i int, member MemberID, choice FaceOffChoice, source
 	}
 	outcome.AllVoted = !faceOff.AllVotedAt.IsZero()
 	return outcome
+}
+
+func (g *Group) allActiveVotedFaceOff(faceOff FaceOff) bool {
+	for _, member := range g.members {
+		if !member.AFK && faceOff.Votes[member.ID] == ChoiceNone {
+			return false
+		}
+	}
+	return true
+}
+
+func (g *Group) faceOffReadyForEarlyClose(faceOff FaceOff) bool {
+	total := len(g.members)
+	if len(faceOff.Votes) == total {
+		return true
+	}
+	if !g.hasAFK() || !g.allActiveVotedFaceOff(faceOff) {
+		return false
+	}
+	first, second := faceOff.Count(ChoiceFirst), faceOff.Count(ChoiceSecond)
+	return first*2 > total || second*2 > total
+}
+
+func (g *Group) refreshOpenFaceOffClinch(at time.Time) FaceOffNumber {
+	s, ok := g.activeAwardShowIndex()
+	if !ok {
+		return 0
+	}
+	i, ok := g.openFaceOffIndex(g.awardShows[s].Number)
+	if !ok {
+		return 0
+	}
+	faceOff := &g.faceOffs[i]
+	if g.faceOffReadyForEarlyClose(*faceOff) {
+		if faceOff.AllVotedAt.IsZero() && !at.IsZero() {
+			faceOff.AllVotedAt = at
+			return faceOff.Number
+		}
+		return 0
+	}
+	faceOff.AllVotedAt = time.Time{}
+	return 0
 }
 
 func (g *Group) decideFaceOff(i int, winner PersonID, decision FaceOffDecision, at time.Time) {

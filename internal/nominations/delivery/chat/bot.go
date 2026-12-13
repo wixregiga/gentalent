@@ -95,6 +95,8 @@ type Bot struct {
 	claimCases           command.ClaimCasesHandler
 	finishCase           command.FinishCaseHandler
 	abandonCases         command.AbandonInterruptedCasesHandler
+	markAFK              command.MarkAFKHandler
+	markBack             command.MarkBackHandler
 	feedback             command.RecordFeedbackHandler
 	answer               command.AnswerHandler
 	relayed              command.MarkRelayedHandler
@@ -146,6 +148,8 @@ func NewBot(config Config, ports Ports) *Bot {
 		claimCases:           command.ClaimCasesHandler{Groups: ports.Groups, Pending: ports.Standing},
 		finishCase:           command.FinishCaseHandler{Groups: ports.Groups},
 		abandonCases:         command.AbandonInterruptedCasesHandler{Groups: ports.Groups},
+		markAFK:              command.MarkAFKHandler{Groups: ports.Groups},
+		markBack:             command.MarkBackHandler{Groups: ports.Groups},
 		feedback:             command.RecordFeedbackHandler{Feedback: ports.Feedback},
 		answer:               command.AnswerHandler{Outbox: ports.Outbox},
 		relayed:              command.MarkRelayedHandler{Outbox: ports.Outbox},
@@ -170,6 +174,8 @@ var routes = []route{
 	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtlist(?:\s+(.*))?$`), checkAwards: true, run: plainRoute((*Bot).list)},
 	{pattern: regexp.MustCompile(`(?is)^!gtshame(?:\s+(.*))?$`), run: plainRoute((*Bot).shameOver)},
 	{pattern: regexp.MustCompile(`(?is)^!gt(feedback|suggest)(?:\s+(.*))?$`), run: plainRoute((*Bot).recordFeedback)},
+	{pattern: regexp.MustCompile(`(?is)^!gtafk(?:\s+(.*))?$`), checkAwards: true, run: plainRoute((*Bot).markAFKCmd)},
+	{pattern: regexp.MustCompile(`(?is)^!gtback(?:\s+(.*))?$`), checkAwards: true, run: plainRoute((*Bot).markBackCmd)},
 	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtrenominate(?:\s.*)?$`), run: plainRoute((*Bot).renominateAll)},
 	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtfix(yes|no)(?:\s+(.*))?$`), run: plainRoute((*Bot).answerNameFix)},
 	{pattern: regexp.MustCompile(`(?is)^!{1,2}gtfix(?:\s.*)?$`), run: plainRoute((*Bot).proposeNameFixes)},

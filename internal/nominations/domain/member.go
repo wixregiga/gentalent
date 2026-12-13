@@ -1,7 +1,11 @@
 package domain
 
+import "time"
+
 type MemberID string
 
 type Member struct {
-	ID MemberID
+	ID    MemberID
+	AFK   bool
+	AFKAt time.Time
 }

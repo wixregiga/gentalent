@@ -110,6 +110,16 @@ func (r Reader) Standing(ctx context.Context) (port.Standing, error) {
 	if standing.CasesRequested, err = r.casesWithStatus(ctx, domain.CaseRequested); err != nil {
 		return port.Standing{}, err
 	}
+	hasAFK, err := r.hasTable(ctx, "member_afk")
+	if err != nil {
+		return port.Standing{}, err
+	}
+	if !hasAFK {
+		return standing, nil
+	}
+	if standing.AFK, err = scanAFKRows(r.db.QueryContext(ctx, "SELECT member_id, afk_at FROM member_afk ORDER BY member_id")); err != nil {
+		return port.Standing{}, err
+	}
 	return standing, nil
 }
 

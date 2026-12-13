@@ -78,6 +78,7 @@ type Standing struct {
 	RecentChampions        []ChampionView
 	CompletedPeriods       []PeriodKey
 	SettledPeriods         []PeriodKey
+	AFK                    map[domain.MemberID]time.Time
 }
 
 type StandingReader interface {

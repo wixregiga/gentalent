@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -81,6 +80,7 @@ func (g *Group) ProposeNameFix(by MemberID, proposal NameFixProposal, at time.Ti
 	if err := next.requireMember(by); err != nil {
 		return NameFix{}, err
 	}
+	next.clearAFK(by)
 	if err := next.AssertNameFixedOnlyWhenGroupAllows(); err != nil {
 		return NameFix{}, err
 	}
@@ -122,24 +122,10 @@ func (g *Group) ProposeNameFix(by MemberID, proposal NameFixProposal, at time.Ti
 		Status:     NameFixPending,
 	}
 	next.nameFixes = append(next.nameFixes, fix)
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.AssertVoteReturnsAfkMember(by); err != nil {
+		return NameFix{}, err
+	}
+	if err := next.ensureInvariants(); err != nil {
 		return NameFix{}, err
 	}
 	agreed, err := next.AgreeToNameFix(by, fix.Nomination, at)
@@ -155,6 +141,7 @@ func (g *Group) AgreeToNameFix(by MemberID, nomination NominationNumber, at time
 	if err := next.requireMember(by); err != nil {
 		return NameFix{}, err
 	}
+	next.clearAFK(by)
 	i, err := next.pendingFixOn(nomination)
 	if err != nil {
 		return NameFix{}, err
@@ -174,24 +161,10 @@ func (g *Group) AgreeToNameFix(by MemberID, nomination NominationNumber, at time
 			return NameFix{}, err
 		}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.AssertVoteReturnsAfkMember(by); err != nil {
+		return NameFix{}, err
+	}
+	if err := next.ensureInvariants(); err != nil {
 		return NameFix{}, err
 	}
 	*g = *next
@@ -203,6 +176,7 @@ func (g *Group) StopNameFix(by MemberID, nomination NominationNumber, at time.Ti
 	if err := next.requireMember(by); err != nil {
 		return NameFix{}, err
 	}
+	next.clearAFK(by)
 	i, err := next.pendingFixOn(nomination)
 	if err != nil {
 		return NameFix{}, err
@@ -221,24 +195,10 @@ func (g *Group) StopNameFix(by MemberID, nomination NominationNumber, at time.Ti
 	if err := next.AssertNameFixStoppedWhenAgreementIsOutOfReach(*fix); err != nil {
 		return NameFix{}, err
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.AssertVoteReturnsAfkMember(by); err != nil {
+		return NameFix{}, err
+	}
+	if err := next.ensureInvariants(); err != nil {
 		return NameFix{}, err
 	}
 	*g = *next
@@ -283,24 +243,7 @@ func (g *Group) CountNameFixReactions(number NameFixNumber, reactions map[Member
 			outcomes = append(outcomes, NameFixReactionOutcome{Fix: updated.Number, Member: member.ID, Status: updated.Status})
 		}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -317,24 +260,7 @@ func (g *Group) ExpireNameFixes(now time.Time) ([]NameFix, error) {
 			lapsed = append(lapsed, fix.clone())
 		}
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next

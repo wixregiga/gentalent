@@ -99,6 +99,7 @@ func (b *Bot) help(ctx context.Context, from Member, msg Message, match []string
 			awardCaseHelp(b.config),
 			fmt.Sprintf("Face-off vote: %s1 first · %s2 second · %s0 clear", v, v, v),
 			who,
+			"Step away: !gtafk · back !gtback",
 			"Shame: reply to a message with !gtshame reason, or !gtshame @Name reason",
 			"Ideas for the bot: !gtfeedback your idea",
 		),

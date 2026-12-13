@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"slices"
 	"time"
 )
@@ -27,24 +26,7 @@ func (g *Group) Finalize(by MemberID, refs []Ref, at time.Time) ([]Nomination, e
 	if err := next.AssertFinalRejectionBansRenomination(finalized); err != nil {
 		return nil, err
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next
@@ -63,24 +45,7 @@ func (g *Group) FinalizeDue(now time.Time) ([]Nomination, error) {
 	if err := next.AssertFinalRejectionBansRenomination(finalized); err != nil {
 		return nil, err
 	}
-	if err := errors.Join(
-		next.EnsureGroupHasAtLeastTwoMembers(),
-		next.EnsureNominationLimitNotLessThanOne(),
-		next.EnsureOneOpenNominationPerPerson(),
-		next.EnsureCertifiedByUnanimousYes(),
-		next.EnsureOnePendingNameFixPerPerson(),
-		next.EnsureNameFixAgreementPercentageWithinRange(),
-		next.EnsureNameFixWindowAtLeastOneHour(),
-		next.EnsureOneActiveSameCheckPerPair(),
-		next.EnsureSamePersonAgreementPercentageWithinRange(),
-		next.EnsureSamePersonWindowAtLeastOneHour(),
-		next.EnsureWhoNominateDelayNotNegative(),
-		next.EnsureOneActiveAwardShowPerGroup(),
-		next.EnsureOneOpenFaceOffPerAwardShow(),
-		next.EnsureOneCompletedAwardShowPerPeriod(),
-		next.EnsureFaceOffWindowAtLeastOneHour(),
-		next.EnsureRenominationLimitWithinRange(),
-	); err != nil {
+	if err := next.ensureInvariants(); err != nil {
 		return nil, err
 	}
 	*g = *next

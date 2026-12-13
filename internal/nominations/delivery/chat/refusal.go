@@ -189,6 +189,20 @@ func (w wording) refusal(r domain.Refusal) (string, bool) {
 			return "Already making the case for this face-off. The answer follows here.", true
 		}
 		return "A case was already made for this face-off.", true
+	case domain.AtLeastTwoActiveMembers:
+		return "At least 2 active Members are required.", true
+	case domain.AfkMarkedOnlyBySelfOrCreator:
+		if creator := w.group.Creator(); creator != "" {
+			return fmt.Sprintf("Only %s or %s can mark %s AFK.", w.member(r.Member), w.member(creator), w.member(r.Member)), true
+		}
+		return fmt.Sprintf("Only %s can mark %s AFK.", w.member(r.Member), w.member(r.Member)), true
+	case domain.BackMarkedOnlyBySelfOrCreator:
+		if creator := w.group.Creator(); creator != "" {
+			return fmt.Sprintf("Only %s or %s can mark %s back.", w.member(r.Member), w.member(creator), w.member(r.Member)), true
+		}
+		return fmt.Sprintf("Only %s can mark %s back.", w.member(r.Member), w.member(r.Member)), true
+	case domain.VoteReturnsAfkMember:
+		return fmt.Sprintf("%s is back from AFK.", w.member(r.Member)), true
 	}
 	return "", false
 }
