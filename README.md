@@ -91,6 +91,29 @@ Day to day:
 not a database viewer on Windows: recent changes sit in `.state/nominations.sqlite3-wal` and
 `.state/messaging.sqlite3-wal`, which a viewer opened over `\\wsl.localhost` may not see.
 
+### Reconnect a deployed bot
+
+If the bot logs HTTP 401 while Beeper Desktop is running, run `mise run beeper-login`
+from the main checkout. On WSL, `gtk-launch Beeper` brings back the hidden desktop
+window. The task tries that command automatically. You need access to the graphical
+session once to approve the connection.
+
+If the dialog opens off-screen in Windows, select it with Alt+Tab and use
+Win+Shift+Left or Win+Shift+Right to move it to the other monitor.
+In **Approve connection**, check that the app is **GenTalent**, turn on
+**Allow sensitive actions** so the bot can reply, set **Expires in** to **Never**,
+then click **Approve**. Beeper Desktop does not issue refresh tokens.
+This grants ongoing access to all chats until revoked in **Settings → Integrations →
+Approved connections**. Keep Remote Access off.
+
+The task checks the account and roster for every configured group before replacing the
+private token, checks the deployed bot with `doctor --chat`, then stops and starts only
+GenTalent. The bot resumes from its saved position and may reply to missed commands.
+If you choose temporary or read-only access, the task keeps the old token and asks
+Beeper to revoke the unused grant. If the bot becomes busy after saving, wait until
+`.live/bin/gentalent busy --live` succeeds, then run
+`mise daemons stop gentalent && mise daemons start gentalent`.
+
 ## Working on it
 
 The bot is the Go program in `cmd/gentalent` (`doc/architecture.md` is the map).
