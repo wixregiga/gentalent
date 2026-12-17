@@ -85,6 +85,7 @@ Day to day:
     mise run status    # daemons, deployed commit, Beeper check, replies needing attention
     go run ./cmd/gentalent doctor --contract   # does Beeper still behave as doc/beeper-api.md says?
     mise run logs      # recent bot output
+    mise run beeper-show  # show the Beeper Desktop window
     mise run test
 
 `gentalent status` opens the databases read-only and is safe while the bot runs. Use it,
@@ -94,9 +95,9 @@ not a database viewer on Windows: recent changes sit in `.state/nominations.sqli
 ### Reconnect a deployed bot
 
 If the bot logs HTTP 401 while Beeper Desktop is running, run `mise run beeper-login`
-from the main checkout. On WSL, `gtk-launch Beeper` brings back the hidden desktop
-window. The task tries that command automatically. You need access to the graphical
-session once to approve the connection.
+from the main checkout. On WSL, `mise run beeper-show` runs `gtk-launch Beeper` to bring
+back the hidden desktop window. Login also tries this automatically. You need access
+to the graphical session once to approve the connection.
 
 If the dialog opens off-screen in Windows, select it with Alt+Tab and use
 Win+Shift+Left or Win+Shift+Right to move it to the other monitor.
