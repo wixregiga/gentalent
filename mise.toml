@@ -30,7 +30,7 @@ proxy = false
 
 [tasks.test]
 description = "Run the Go test suite and the deploy, ship, and platform-update script checks"
-run = ["go vet ./...", "go test ./...", "bash scripts/deploy-test.sh", "bash scripts/ship-test.sh", "bash scripts/update-platform-test.sh"]
+run = ["go vet ./...", "go test ./...", "bash scripts/deploy-test.sh", "bash scripts/ship-test.sh", "bash scripts/update-platform-test.sh", "bash scripts/beeper-login-test.sh"]
 
 [tasks.privacy]
 description = "Scan every commit on every local branch for personal data and secrets"
@@ -51,6 +51,10 @@ run = "go run ./cmd/gentalent check-updates --live"
 [tasks.update-platform]
 description = "Safely apply and verify a managed platform update (for example: mise run update-platform beeper)"
 run = "./scripts/update-platform.sh"
+
+[tasks.beeper-login]
+description = "Approve non-expiring Beeper access, check the configured groups, then restart only GenTalent"
+run = "./scripts/beeper-login.sh"
 
 [tasks.status]
 description = "Daemons, deployed commit, Beeper check, update status, and replies needing attention"

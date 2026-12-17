@@ -94,6 +94,17 @@ Two checks guard these assumptions:
     In the `stitched` photo layout the announcement's ID is its photo, so only reactions on
     the photo count there.
 
+## Desktop approval
+
+**Documented in the local 4.3.418 spec.** The Desktop API supports the OAuth
+authorization code grant with S256 PKCE. It issues no refresh token. An access token
+without `expires_in` has no scheduled expiry. The SDK omits the OAuth endpoints.
+
+**Observed with 4.3.418.** `beeper-login` registers a public client, requests interactive approval through
+`POST /oauth/authorize/callback` and exchanges the returned code at `POST /oauth/token`.
+The approval response comes back on the same loopback connection. GenTalent never
+opens a callback listener or asks the operator to copy the token.
+
 ## Failure history (2026-11-16)
 
 | What happened | Cause | Now |

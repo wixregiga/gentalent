@@ -25,7 +25,7 @@ type Client struct {
 const requestTimeout = 15 * time.Second
 const uploadTimeout = 30 * time.Second
 
-func New(baseURL, token string, group domain.Group) (*Client, error) {
+func localURL(baseURL string) (*url.URL, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.ForceQuery ||
 		u.Fragment != "" || (u.Path != "" && u.Path != "/") {
@@ -34,6 +34,14 @@ func New(baseURL, token string, group domain.Group) (*Client, error) {
 	host := u.Hostname()
 	if host != "localhost" && host != "127.0.0.1" && host != "::1" {
 		return nil, fmt.Errorf("use a local loopback platform URL")
+	}
+	return u, nil
+}
+
+func New(baseURL, token string, group domain.Group) (*Client, error) {
+	u, err := localURL(baseURL)
+	if err != nil {
+		return nil, err
 	}
 	if strings.TrimSpace(token) == "" {
 		return nil, fmt.Errorf("token was empty")

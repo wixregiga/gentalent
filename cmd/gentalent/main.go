@@ -28,6 +28,7 @@ type subcommand struct {
 var subcommands = []subcommand{
 	{"init", "Create a local config from the example; never overwrite.", initConfig},
 	{"set-secret", "Save a Beeper token through a hidden prompt.", setSecret},
+	{"beeper-login", "Request non-expiring access in Beeper Desktop and verify all configured groups.", beeperLogin},
 	{"doctor", "Check local API availability; group reads require --chat.", doctor},
 	{"check-updates", "Check platform version, API compatibility, and pending updates.", checkUpdates},
 	{"platform-update", "Assess, verify, or record rollback for a managed platform update.", platformUpdate},
